@@ -1,0 +1,10 @@
+version: 1
+project: 5design
+build:
+  install: npm install
+runtime:
+  mode: functions
+  egress:
+    allow:
+      - https://ep-calm-breeze-bes69bkx-pooler.c-9.us-east-2.aws.neon.tech
+      - https://api.c-9.us-east-2.aws.neon.tech
