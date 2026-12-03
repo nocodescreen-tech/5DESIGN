@@ -1,8 +1,29 @@
 import { neon, neonConfig } from '@neondatabase/serverless';
 import { assets } from './assets';
 type Env={NEON_DATABASE_URL?:string;STUDIO_PASSWORD?:string};
-neonConfig.fetchEndpoint = host => 'https://'+host+'/sql';
-neonConfig.fetchFunction = (input,init)=>fetch(input,{...init,redirect:'manual'});
+// Retain Neon's documented default endpoint. Only send credentials to the selected database host.
+neonConfig.fetchFunction = async (input,init)=>{
+ const url=new URL(typeof input==='string'?input:input instanceof URL?input.href:input.url);
+ if(url.protocol!=='https:'||!['ep-calm-breeze-bes69bkx-pooler.c-9.us-east-2.aws.neon.tech','api.c-9.us-east-2.aws.neon.tech'].includes(url.hostname)||url.pathname!=='/sql')throw Error('NEON_ENDPOINT_NOT_ALLOWED');
+ const h=new Headers(init?.headers);
+ h.set('Content-Type','application/json');
+ let response:Response;
+ try{response=await fetch(input,{...init,headers:h,redirect:'manual'});}catch{throw Error('NEON_FETCH_FAILED')}
+ if(!response.ok&&response.status!==400)throw Error('NEON_HTTP_'+response.status);
+ return response;
+};
+function safeDbFailure(error:unknown):string{
+ const e=error as {code?:unknown;message?:unknown};
+ const code=String(e?.code||'');
+ if(code==='28P01'||code==='28000')return 'NEON_AUTH_FAILED';
+ if(code==='3D000')return 'NEON_DATABASE_NOT_FOUND';
+ if(code==='42501')return 'NEON_PERMISSION_DENIED';
+ if(code==='42P01')return 'NEON_SCHEMA_MISSING';
+ if(/^[0-9A-Z]{5}$/.test(code))return 'NEON_SQLSTATE_'+code;
+ const message=String(e?.message||'');
+ const marker=message.match(/NEON_HTTP_[1-5][0-9]{2}|NEON_ENDPOINT_NOT_ALLOWED|NEON_FETCH_FAILED/);
+ return marker?marker[0]:'NEON_QUERY_FAILED';
+}
 const ns=new Set(['projects','references','favorites']);
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'};
 const json=(data:unknown,status=200,extra:Record<string,string>={})=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8',...extra}});
@@ -11,8 +32,14 @@ async function boundedBody(req:Request){const reader=req.body?.getReader();if(!r
 export default { async fetch(req:Request,env:Env){
  const u=new URL(req.url),p=u.pathname;
  if(!env.NEON_DATABASE_URL||!env.STUDIO_PASSWORD||env.STUDIO_PASSWORD.length<16)return json({error:'Configuration privée requise'},503);
- const sql=neon(env.NEON_DATABASE_URL);
- if(p==='/health'&&req.method==='GET'){try{await sql.query('SELECT 1',[]);return json({ok:true,storage:'postgresql'});}catch{return json({ok:false},503)}}
+ let sql:ReturnType<typeof neon>;
+ try{
+ const value=env.NEON_DATABASE_URL.trim();
+ const url=new URL(value);
+ if(!['postgresql:','postgres:'].includes(url.protocol)||url.hostname!=='ep-calm-breeze-bes69bkx-pooler.c-9.us-east-2.aws.neon.tech'||url.pathname!=='/fivedesign'||!url.username||!url.password)throw Error('invalid');
+ sql=neon(value);
+ }catch{return json({ok:false,code:'NEON_URL_INVALID'},503)}
+ if(p==='/health'&&req.method==='GET'){try{await sql.query('SELECT 1',[]);return json({ok:true,storage:'postgresql'});}catch(e){const code=safeDbFailure(e);console.warn(code);return json({ok:false,code},503)}}
  const auth=req.headers.get('authorization')||'';let credentials='';try{if(auth.startsWith('Basic '))credentials=new TextDecoder().decode(Uint8Array.from(atob(auth.slice(6)),c=>c.charCodeAt(0)))}catch{}
  if(!await eq(credentials,'studio:'+env.STUDIO_PASSWORD))return json({error:'Authentification requise'},401,{'WWW-Authenticate':'Basic realm="5DESIGN"'});
  try{
