@@ -1,7 +1,7 @@
 version: 1
 project: fivedesign
 build:
-  install: npm install
+  install: npm ci
 runtime:
   mode: functions
   egress:
