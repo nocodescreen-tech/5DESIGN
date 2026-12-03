@@ -5,6 +5,22 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/login",
+      "destination": "/api/studio?__studio_path=login"
+    },
+    {
+      "source": "/login.css",
+      "destination": "/api/studio?__studio_path=login.css"
+    },
+    {
+      "source": "/login.mjs",
+      "destination": "/api/studio?__studio_path=login.mjs"
+    },
+    {
+      "source": "/auth/:action",
+      "destination": "/api/studio?__studio_path=auth/:action"
+    },
+    {
       "source": "/",
       "destination": "/api/studio?__studio_path="
     },
