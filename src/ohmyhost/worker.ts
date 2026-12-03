@@ -28,7 +28,9 @@ async function eq(a:string,b:string){const e=new TextEncoder();const [x,y]=await
 async function boundedBody(req:Request){const reader=req.body?.getReader();if(!reader)throw Error('JSON requis');let length=0;const decoder=new TextDecoder();let text='';while(true){const {value,done}=await reader.read();if(done)break;length+=value.byteLength;if(length>128*1024){await reader.cancel();throw Error('Requête trop grande');}text+=decoder.decode(value,{stream:true});}return JSON.parse(text+decoder.decode());}
 export default { async fetch(req:Request,env:Env){
  const u=new URL(req.url),p=u.pathname;
- if(!env.SUPABASE_SECRET_KEY||!env.STUDIO_PASSWORD||env.STUDIO_PASSWORD.length<16)return json({ok:false,code:'CONFIGURATION_REQUIRED'},503);
+ if(typeof env.STUDIO_PASSWORD!=='string'||!env.STUDIO_PASSWORD.trim())return json({ok:false,code:'STUDIO_PASSWORD_MISSING'},503);
+ if(env.STUDIO_PASSWORD.length<12)return json({ok:false,code:'STUDIO_PASSWORD_TOO_SHORT',minimumLength:12},503);
+ if(typeof env.SUPABASE_SECRET_KEY!=='string'||!env.SUPABASE_SECRET_KEY.trim())return json({ok:false,code:'SUPABASE_KEY_MISSING'},503);
  const key=env.SUPABASE_SECRET_KEY.trim();
  if(!key.startsWith('sb_secret_')&&!key.startsWith('eyJ'))return json({ok:false,code:'SUPABASE_KEY_INVALID'},503);
  const db=dbClient(key);
