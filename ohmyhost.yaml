@@ -1,7 +1,7 @@
 version: 1
 project: fivedesign
 build:
-  install: npm ci
+  install: npm ci --ignore-scripts
 runtime:
   mode: functions
   egress:
