@@ -7,5 +7,4 @@ runtime:
   healthcheck: /health
   egress:
     allow:
-      - https://ep-calm-breeze-bes69bkx-pooler.c-9.us-east-2.aws.neon.tech
-      - https://api.c-9.us-east-2.aws.neon.tech
+      - https://ksumlksawyenzmnydxbs.supabase.co
