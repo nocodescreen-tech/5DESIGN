@@ -4,6 +4,7 @@ build:
   install: npm ci --ignore-scripts
 runtime:
   mode: functions
+  healthcheck: /health
   egress:
     allow:
       - https://ep-calm-breeze-bes69bkx-pooler.c-9.us-east-2.aws.neon.tech
