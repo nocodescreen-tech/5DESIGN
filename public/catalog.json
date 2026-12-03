@@ -1,0 +1,1306 @@
+{
+  "version": "4.1",
+  "categories": [
+    {
+      "cmd": "happybirthdayeventflyer",
+      "name": "Anniversaire & célébration",
+      "styles": [
+        "luxury-editorial",
+        "royal",
+        "fashion",
+        "minimalist",
+        "cinematic"
+      ],
+      "inputs": "Nom, âge facultatif, date, message, photo autorisée, thème, organisateur.",
+      "rule": "Portrait éditorial, grand chiffre ou signature. Aucun âge inventé.",
+      "example": "Mode random : brief fictif adapté à Anniversaire & célébration",
+      "refs": ""
+    },
+    {
+      "cmd": "churcheventflyer",
+      "name": "Église & Gospel",
+      "styles": [
+        "prayer-editorial",
+        "modern-prophetic",
+        "multi-speaker",
+        "red-stage-editorial",
+        "revival-fire",
+        "outdoor-fellowship",
+        "golden-worship",
+        "urban-gospel"
+      ],
+      "inputs": "Église, thème, verset exact, orateurs et rôles, dates/heures, lieu, entrée, photos, contact.",
+      "rule": "Contraster titre et portraits ; privilégier noms et programme lisibles.",
+      "example": "Mode random : brief fictif adapté à Église & Gospel",
+      "refs": "CHURCH-001, CHURCH-002, CHURCH-003, CHURCH-004, CHURCH-005, CHURCH-006, CHURCH-007, CHURCH-008"
+    },
+    {
+      "cmd": "nightclubflyer",
+      "name": "Bar & Nightclub",
+      "styles": [
+        "newspaper-concept",
+        "cinematic-portrait",
+        "golden-retro",
+        "tropical-cinematic",
+        "school-street-grunge",
+        "tropical-fashion",
+        "golden-hiphop-luxury"
+      ],
+      "inputs": "Soirée, établissement, date, ouverture, DJs, genres, tarifs, réservations, âge minimum.",
+      "rule": "Photographie mode, profondeur, ambiance adaptée ; sujets adultes.",
+      "example": "Mode random : brief fictif adapté à Bar & Nightclub",
+      "refs": "NIGHTCLUB-001, NIGHTCLUB-002, NIGHTCLUB-003, NIGHTCLUB-004, NIGHTCLUB-005, NIGHTCLUB-006, NIGHTCLUB-007"
+    },
+    {
+      "cmd": "concertflyer",
+      "name": "Concert & Festival",
+      "styles": [
+        "artist-editorial",
+        "multi-artist-composite",
+        "pop-art-street"
+      ],
+      "inputs": "Artistes, rôles, événement, date/heure, lieu, prix, organisateur, contact, photos.",
+      "rule": "Hiérarchiser les artistes et les tarifs.",
+      "example": "Mode random : brief fictif adapté à Concert & Festival",
+      "refs": "CONCERT-001, CONCERT-002, CONCERT-003"
+    },
+    {
+      "cmd": "weddingflyer",
+      "name": "Mariage",
+      "styles": [
+        "royal",
+        "romantic",
+        "luxury",
+        "traditional"
+      ],
+      "inputs": "Prénoms du couple, dates civiles/religieuses, lieu, heures, RSVP, photos, dress code.",
+      "rule": "Monogramme, serif élégante, matière, espace négatif.",
+      "example": "Mode random : brief fictif adapté à Mariage",
+      "refs": ""
+    },
+    {
+      "cmd": "graduationflyer",
+      "name": "Graduation",
+      "styles": [
+        "commercial-photography",
+        "academic",
+        "editorial",
+        "luxury"
+      ],
+      "inputs": "Nom, diplôme, institution, date, lieu, photo, forfaits photo et tarifs.",
+      "rule": "Séparer réussite et prestation ; ne pas inventer de diplôme.",
+      "example": "Mode random : brief fictif adapté à Graduation",
+      "refs": "GRADUATION-001"
+    },
+    {
+      "cmd": "businessflyer",
+      "name": "Business & Entreprise",
+      "styles": [
+        "bold-announcement",
+        "corporate",
+        "executive",
+        "modern",
+        "conceptual"
+      ],
+      "inputs": "Entreprise, offre, bénéfice, services, date, lieu, CTA, contact, logo.",
+      "rule": "Une promesse principale, typographie ou photographie professionnelle.",
+      "example": "Mode random : brief fictif adapté à Business & Entreprise",
+      "refs": "BUSINESS-001"
+    },
+    {
+      "cmd": "restaurantflyer",
+      "name": "Restaurant & Alimentation",
+      "styles": [
+        "bold-retail",
+        "food-editorial",
+        "gastronomy",
+        "fast-food",
+        "luxury"
+      ],
+      "inputs": "Nom, plats, prix, ingrédients, disponibilité, commande, lieu.",
+      "rule": "Photos appétissantes, portions fidèles, prix précis.",
+      "example": "Mode random : brief fictif adapté à Restaurant & Alimentation",
+      "refs": "FOOD-001"
+    },
+    {
+      "cmd": "fashionflyer",
+      "name": "Mode & Couture",
+      "styles": [
+        "luxury-tailoring",
+        "streetwear-perspective",
+        "fashion-editorial",
+        "high-fashion"
+      ],
+      "inputs": "Marque, collection, articles, tailles, prix, photos, commande.",
+      "rule": "Mettre les coupes et matières au premier plan.",
+      "example": "Mode random : brief fictif adapté à Mode & Couture",
+      "refs": "URBAN-001, FASHION-001"
+    },
+    {
+      "cmd": "productflyer",
+      "name": "Publicité produit",
+      "styles": [
+        "minimal-commercial",
+        "floating-showcase",
+        "luxury-commercial",
+        "luxury-hair-editorial",
+        "fresh-product-hero",
+        "splash",
+        "luxury-ads"
+      ],
+      "inputs": "Marque, produit, photo, bénéfices vérifiés, caractéristiques, prix, contact.",
+      "rule": "Produit dominant, ombres réalistes, étiquette fidèle, spécifications vérifiées.",
+      "example": "Mode random : brief fictif adapté à Publicité produit",
+      "refs": "TECH-001, TECH-002, BEAUTY-001, DRINK-001, BEAUTY-002"
+    },
+    {
+      "cmd": "sportflyer",
+      "name": "Sport & Fitness",
+      "styles": [
+        "athletic-editorial",
+        "dynamic",
+        "football",
+        "gym",
+        "competition"
+      ],
+      "inputs": "Sport, participants, date/heure, lieu, programme, prix, photos.",
+      "rule": "Poses crédibles, planning clair ; aucun résultat inventé.",
+      "example": "Mode random : brief fictif adapté à Sport & Fitness",
+      "refs": "SPORT-001"
+    },
+    {
+      "cmd": "countdownflyer",
+      "name": "Countdown & Annonce",
+      "styles": [
+        "curtain-reveal",
+        "conceptual",
+        "creative",
+        "typography",
+        "cinematic"
+      ],
+      "inputs": "Événement, date cible, date de publication, identité, CTA.",
+      "rule": "Vérifier le décompte et mettre le chiffre en scène.",
+      "example": "Mode random : brief fictif adapté à Countdown & Annonce",
+      "refs": "CONCEPT-001, CAMPAIGN-001"
+    },
+    {
+      "cmd": "discountflyer",
+      "name": "Promotions commerciales",
+      "styles": [
+        "dynamic-3d",
+        "bold-retail",
+        "commercial-editorial"
+      ],
+      "inputs": "Boutique, offre, ancien/nouveau prix, devise, dates, conditions, produits.",
+      "rule": "Contrôler la réduction et les exclusions.",
+      "example": "Mode random : brief fictif adapté à Promotions commerciales",
+      "refs": "PROMO-001"
+    },
+    {
+      "cmd": "graphicdesignflyer",
+      "name": "Graphisme & Agence créative",
+      "styles": [
+        "creative-tools",
+        "cinematic-brand"
+      ],
+      "inputs": "Agence, services, portfolio autorisé, accroche, identité, contact.",
+      "rule": "Métaphore ou outils du métier ; pas de faux clients.",
+      "example": "Mode random : brief fictif adapté à Graphisme & Agence créative",
+      "refs": "DESIGN-001, DESIGN-002"
+    },
+    {
+      "cmd": "eventticketflyer",
+      "name": "Billetterie événementielle",
+      "styles": [
+        "multi-tier"
+      ],
+      "inputs": "Événement, date, lieu, catégories/prix, identifiant, conditions.",
+      "rule": "Souche lisible, tarif et couleur par catégorie ; identifiants réels.",
+      "example": "Mode random : brief fictif adapté à Billetterie événementielle",
+      "refs": "TICKET-001"
+    },
+    {
+      "cmd": "registrationflyer",
+      "name": "Inscription événementielle",
+      "styles": [
+        "prism-conversion",
+        "conversion-editorial"
+      ],
+      "inputs": "Événement, date, lieu, prix, capacité, échéance, URL officielle, contact.",
+      "rule": "CTA unique ; QR calculé et testé, URL alternative.",
+      "example": "Mode random : brief fictif adapté à Inscription événementielle",
+      "refs": "REGISTRATION-001"
+    },
+    {
+      "cmd": "newyearflyer",
+      "name": "Vœux & Fêtes saisonnières",
+      "styles": [
+        "conceptual-landscape",
+        "editorial",
+        "luxury",
+        "festive"
+      ],
+      "inputs": "Occasion, année, message, émetteur, logo, photo.",
+      "rule": "Chiffres et symbole au service du message ; année correcte.",
+      "example": "Mode random : brief fictif adapté à Vœux & Fêtes saisonnières",
+      "refs": "GREETING-001"
+    },
+    {
+      "cmd": "educationflyer",
+      "name": "Éducation & Formation",
+      "styles": [
+        "dynamic-edtech",
+        "leadership-editorial"
+      ],
+      "inputs": "Programme, niveaux, dates, durée, tarifs, formateur, certification, inscription.",
+      "rule": "Programme et tarifs séparés ; certification vérifiée.",
+      "example": "Mode random : brief fictif adapté à Éducation & Formation",
+      "refs": "EDUCATION-001, EDUCATION-002"
+    },
+    {
+      "cmd": "gamingflyer",
+      "name": "Gaming & Divertissement",
+      "styles": [
+        "playful-geometric"
+      ],
+      "inputs": "Nom, jeux, plateforme, date, lieu, inscription, règles, récompenses.",
+      "rule": "Objets identifiables, titre ludique, hiérarchie claire.",
+      "example": "Mode random : brief fictif adapté à Gaming & Divertissement",
+      "refs": "GAMING-001"
+    },
+    {
+      "cmd": "awardsflyer",
+      "name": "Awards & Gala",
+      "styles": [
+        "golden-trophy-gala",
+        "black-gold-luxury",
+        "academic-awards",
+        "corporate-excellence",
+        "red-carpet-ceremony",
+        "royal-achievement",
+        "annual-recognition",
+        "honorary-celebration"
+      ],
+      "inputs": "Cérémonie, organisateur, distinctions, nominés, date, lieu, invitation, logos, contact.",
+      "rule": "Trophée ou symbole de prestige ; aucun lauréat inventé.",
+      "example": "Mode random : brief fictif adapté à Awards & Gala",
+      "refs": "AWARDS-001"
+    }
+  ],
+  "references": [
+    {
+      "id": "NIGHTCLUB-001",
+      "name": "Club 007 - Satrun Saturday",
+      "cmd": "nightclubflyer",
+      "style": "newspaper-concept",
+      "type": "Nightlife conceptuel",
+      "dimensions": [
+        949,
+        1536
+      ],
+      "palette": [
+        "#000000",
+        "#14100A",
+        "#401B06",
+        "#C4D8CC",
+        "#322A1B"
+      ],
+      "comp": "Journal incliné couvrant une partie du visage ; titre imprimé dans la perspective du papier ; billets en mouvement ; informations sur fond noir en bas.",
+      "font": "Anton ou Bebas Neue, grotesque condensée ; capitales espacées au pied.",
+      "effects": "Ambre et cyan, bokeh, flou de mouvement, masque noir progressif, lueurs localisées, texture papier.",
+      "tip": "Faire du support physique le titre. Le texte doit suivre la perspective et les plis du journal.",
+      "image": "references/NIGHTCLUB-001.webp"
+    },
+    {
+      "id": "GRADUATION-001",
+      "name": "Graduate with us",
+      "cmd": "graduationflyer",
+      "style": "commercial-photography",
+      "type": "Offre photo de graduation",
+      "dimensions": [
+        1280,
+        1536
+      ],
+      "palette": [
+        "#888078",
+        "#1A161B",
+        "#2F2829",
+        "#B4B0AF",
+        "#4F4841"
+      ],
+      "comp": "Photo dominante d'une diplômée, logo institutionnel en haut, grand titre blanc, trois offres alignées et contact en bas.",
+      "font": "Sans arrondie extra-bold type Poppins ou Nunito Sans ; condensée pour les tarifs.",
+      "effects": "Fondu sombre bas, flou photographique, capsules Bronze/Silver/Gold, contours fins, accent turquoise.",
+      "tip": "Présenter les forfaits à taille comparable et faire ressortir le prix et le nombre de photos.",
+      "image": "references/GRADUATION-001.webp"
+    },
+    {
+      "id": "CHURCH-001",
+      "name": "Prayer Festival",
+      "cmd": "churcheventflyer",
+      "style": "prayer-editorial",
+      "type": "Église éditoriale",
+      "dimensions": [
+        1186,
+        1536
+      ],
+      "palette": [
+        "#E1E1E1",
+        "#4C4B4D",
+        "#21AC55",
+        "#D1DAD4",
+        "#020403"
+      ],
+      "comp": "Titre vert bold sur serif noir, portraits N&B en pyramide, intervenant central dominant, bandeau date/lieu.",
+      "font": "Montserrat Black ou Gotham + Bodoni/Didot ; sans compacte pour infos.",
+      "effects": "Grain papier, motifs abstraits ton sur ton, rayons subtils, détourage monochrome, bandes vertes.",
+      "tip": "Utiliser contraste serif/sans et hiérarchie des intervenants plutôt que des effets gratuits.",
+      "image": "references/CHURCH-001.webp"
+    },
+    {
+      "id": "CHURCH-002",
+      "name": "Sunday Prophetic",
+      "cmd": "churcheventflyer",
+      "style": "modern-prophetic",
+      "type": "Église moderne",
+      "dimensions": [
+        1187,
+        1536
+      ],
+      "palette": [
+        "#092701",
+        "#B2C0AD",
+        "#FFFFFF",
+        "#D1D1D1",
+        "#1D5D42"
+      ],
+      "comp": "Titre condensé sur deux niveaux avec script ; portrait central au premier plan ; rectangle vert derrière ; date en pied.",
+      "font": "Anton/Druk + signature script ; sans bold pour date.",
+      "effects": "Fond blanc, photo d'assemblée atténuée, dégradé vert, masques et ombres douces.",
+      "tip": "La silhouette peut recouvrir le titre sans le rendre illisible ; faire respirer le fond clair.",
+      "image": "references/CHURCH-002.webp"
+    },
+    {
+      "id": "URBAN-001",
+      "name": "Casual Dress Down",
+      "cmd": "fashionflyer",
+      "style": "streetwear-perspective",
+      "type": "Jeunesse / streetwear",
+      "dimensions": [
+        1152,
+        1536
+      ],
+      "palette": [
+        "#EEEEEF",
+        "#57B0BD",
+        "#6D4532",
+        "#45372F",
+        "#178096"
+      ],
+      "comp": "Collage urbain, personnages en contre-plongée, soleil graphique et titre courbé, détails latéraux.",
+      "font": "Display ultra-bold déformée, sans condensée ; lettrage sur arc.",
+      "effects": "Grain argentique, lumière chaude, reflets prismatiques, perspective forcée, détourage.",
+      "tip": "Adapter le décor, les vêtements et les caractères à l'énergie de l'événement ; utilisable aussi pour la jeunesse d'église.",
+      "image": "references/URBAN-001.webp"
+    },
+    {
+      "id": "CONCEPT-001",
+      "name": "One Day of Power",
+      "cmd": "countdownflyer",
+      "style": "curtain-reveal",
+      "type": "Compte à rebours conceptuel",
+      "dimensions": [
+        1229,
+        1536
+      ],
+      "palette": [
+        "#E3E0DF",
+        "#C8B9B1",
+        "#F4F3F5",
+        "#E25B1D",
+        "#3C2822"
+      ],
+      "comp": "Chiffre géant caché partiellement par un rideau blanc, deux personnages tirant une corde, nom événement à droite.",
+      "font": "Condensée extra-bold type Anton + script ; chiffres monumentaux.",
+      "effects": "Tissu réaliste, ombres de contact, grain fin, dégradé orange-brun, perspective de la corde.",
+      "tip": "Le compte à rebours devient une action visuelle ; privilégier une interaction plausible.",
+      "image": "references/CONCEPT-001.webp"
+    },
+    {
+      "id": "CONCERT-001",
+      "name": "Live Concert",
+      "cmd": "concertflyer",
+      "style": "artist-editorial",
+      "type": "Concert éditorial",
+      "dimensions": [
+        1087,
+        1536
+      ],
+      "palette": [
+        "#F0ECE9",
+        "#0B0A09",
+        "#E37D1C",
+        "#473525",
+        "#E6DACA"
+      ],
+      "comp": "Portrait unique surdimensionné, titre orange derrière la tête, date latérale, signature et tarifs en bas.",
+      "font": "Druk/Tungsten/Anton condensé + script ; sans compacte.",
+      "effects": "Fond crème imprimé, grain, motifs architecturaux fins, formes dorées et détourage.",
+      "tip": "Construire une identité autour d'un artiste, avec un titre très grand mais lisible.",
+      "image": "references/CONCERT-001.webp"
+    },
+    {
+      "id": "NIGHTCLUB-002",
+      "name": "House Party",
+      "cmd": "nightclubflyer",
+      "style": "cinematic-portrait",
+      "type": "Nightlife mode",
+      "dimensions": [
+        1229,
+        1536
+      ],
+      "palette": [
+        "#401A09",
+        "#060101",
+        "#E88004",
+        "#582207",
+        "#954710"
+      ],
+      "comp": "Portrait central, lunettes avec lettrage réfléchi, titre en bas, billet prix incliné, éclairages périphériques.",
+      "font": "Display géométrique bold + signature ; sans étendue.",
+      "effects": "Orange chaud, contre-jour, bokeh, particules, reflets sur lunettes, dégradé noir inférieur.",
+      "tip": "Les reflets et lumières servent le thème ; conserver les traits et détails naturels.",
+      "image": "references/NIGHTCLUB-002.webp"
+    },
+    {
+      "id": "CHURCH-003",
+      "name": "Armageddon",
+      "cmd": "churcheventflyer",
+      "style": "multi-speaker",
+      "type": "Conférence multi-intervenants",
+      "dimensions": [
+        1200,
+        1536
+      ],
+      "palette": [
+        "#061620",
+        "#083040",
+        "#263A58",
+        "#356371",
+        "#064253"
+      ],
+      "comp": "Cinq portraits en bandes verticales, deux hôtes plus grands devant, titre à gauche, dates en bloc.",
+      "font": "Anton/Oswald condensé + sans géométrique étendue.",
+      "effects": "Dégradé bleu pétrole, fonds magenta/orange, masques photo, fondu inférieur.",
+      "tip": "Hiérarchiser les orateurs par rôle ; conserver proportions, noms et alignements cohérents.",
+      "image": "references/CHURCH-003.webp"
+    },
+    {
+      "id": "CONCERT-002",
+      "name": "Live in Concert",
+      "cmd": "concertflyer",
+      "style": "multi-artist-composite",
+      "type": "Concert collectif",
+      "dimensions": [
+        1152,
+        1536
+      ],
+      "palette": [
+        "#070509",
+        "#1B1A1D",
+        "#683127",
+        "#54453F",
+        "#F9EEAA"
+      ],
+      "comp": "Photomontage pyramidal de plusieurs artistes, vedette au sommet, titre manuscrit superposé, date et heure en bas.",
+      "font": "Script signature + sans géométrique large et condensée pour lineup.",
+      "effects": "Rubans jaunes, accents vert acide, contours, fond sombre dégradé, ombres entre portraits.",
+      "tip": "Les artistes secondaires ne doivent pas concurrencer la tête d'affiche ; vérifier les noms et le nombre de portraits.",
+      "image": "references/CONCERT-002.webp"
+    },
+    {
+      "id": "TECH-001",
+      "name": "Realme Buds T110",
+      "cmd": "techproductflyer",
+      "style": "minimal-commercial",
+      "type": "Produit technologique",
+      "dimensions": [
+        1152,
+        1536
+      ],
+      "palette": [
+        "#E3E3E3",
+        "#FDBD02",
+        "#333230",
+        "#666053",
+        "#171716"
+      ],
+      "comp": "Titre aligné à gauche, boîtier géant en vue 3/4 recouvrant des panneaux techniques jaunes empilés.",
+      "font": "Montserrat ExtraBold/Gotham Black + sans régulière.",
+      "effects": "Fond gris, plastique mat/brillant, ombre de contact diffuse, chiffres décoratifs masqués.",
+      "tip": "Respecter forme, marque et couleurs du produit ; vérifier chaque caractéristique technique.",
+      "image": "references/TECH-001.webp"
+    },
+    {
+      "id": "TECH-002",
+      "name": "AirPods",
+      "cmd": "techproductflyer",
+      "style": "floating-showcase",
+      "type": "Produit en lévitation",
+      "dimensions": [
+        1229,
+        1536
+      ],
+      "palette": [
+        "#C22835",
+        "#F4F4F4",
+        "#DE2C38",
+        "#B29FA3",
+        "#8B1A1F"
+      ],
+      "comp": "Titre blanc géant, écouteurs flottant au-dessus d'un podium rouge, callouts reliés au produit, objets flous aux bords.",
+      "font": "Anton/Druk Condensed + sans légère.",
+      "effects": "Gradient rouge, reflets métalliques, ombres, capsules translucides, profondeur de champ.",
+      "tip": "Les lignes d'annotation doivent pointer vers le bon détail, sans surcharger le produit.",
+      "image": "references/TECH-002.webp"
+    },
+    {
+      "id": "PROMO-001",
+      "name": "Discount Sales",
+      "cmd": "discountflyer",
+      "style": "dynamic-3d",
+      "type": "Promotion commerciale",
+      "dimensions": [
+        1199,
+        1536
+      ],
+      "palette": [
+        "#FFFFFF",
+        "#842703",
+        "#350D05",
+        "#EC980B",
+        "#C26008"
+      ],
+      "comp": "Titre asymétrique à gauche, panier et terminal à droite, ruban traversant la scène, footer courbe.",
+      "font": "Helvetica Now Bold/Inter Black ; crénage serré.",
+      "effects": "Grille, poussières, bokeh, ruban satin, gradient ambre, pourcentages flous.",
+      "tip": "Créer un décor promotionnel cohérent ; montrer clairement durée, conditions et offre.",
+      "image": "references/PROMO-001.webp"
+    },
+    {
+      "id": "FOOD-001",
+      "name": "Teeyang Exclusive",
+      "cmd": "foodpromoflyer",
+      "style": "bold-retail",
+      "type": "Promotion alimentaire",
+      "dimensions": [
+        1311,
+        1536
+      ],
+      "palette": [
+        "#6EC01D",
+        "#030E03",
+        "#DDEDC2",
+        "#14300B",
+        "#4D5935"
+      ],
+      "comp": "Grille asymétrique, slogan à droite, photos miniatures et aliments détourés au premier plan, prix et durée en bas.",
+      "font": "Helvetica/Montserrat Black/Satoshi Bold.",
+      "effects": "Outline typography, gradient vert, grain, fruits flottants, halo vert localisé.",
+      "tip": "Une affiche dense reste lisible grâce à la grille ; aliments et prix doivent dominer.",
+      "image": "references/FOOD-001.webp"
+    },
+    {
+      "id": "BEAUTY-001",
+      "name": "Shinne Beauty",
+      "cmd": "beautyflyer",
+      "style": "luxury-commercial",
+      "type": "Cosmétiques et parfum",
+      "dimensions": [
+        1229,
+        1536
+      ],
+      "palette": [
+        "#E4B292",
+        "#FFFFFF",
+        "#470917",
+        "#2E0811",
+        "#AA6650"
+      ],
+      "comp": "Portrait avec parfum à droite, catégories à gauche, packshots, grand bandeau de commande.",
+      "font": "Avenir/Satoshi/Poppins + serif italique.",
+      "effects": "Grain cosmétique, fondu blanc des rayons, bordures pointillées, dégradé bronze/bordeaux.",
+      "tip": "Associer usage humain et catalogue commercial ; ne pas inventer les bénéfices des produits.",
+      "image": "references/BEAUTY-001.webp"
+    },
+    {
+      "id": "FASHION-001",
+      "name": "J-Couture",
+      "cmd": "fashionflyer",
+      "style": "luxury-tailoring",
+      "type": "Couture et collection",
+      "dimensions": [
+        1229,
+        1536
+      ],
+      "palette": [
+        "#F5F4F1",
+        "#7D360C",
+        "#451E0C",
+        "#AB7851",
+        "#6D2103"
+      ],
+      "comp": "Cinq mannequins en pyramide, tenue centrale dominante, étiquettes suspendues et rubans métriques.",
+      "font": "Bodoni/Didot + display texturée et sans géométrique.",
+      "effects": "Cercles embossés, reflets or, perspective du sol, flou du ruban, ombres de contact.",
+      "tip": "Organiser une collection comme une exposition ; préserver les détails des vêtements.",
+      "image": "references/FASHION-001.webp"
+    },
+    {
+      "id": "BUSINESS-001",
+      "name": "We Are Open",
+      "cmd": "businessflyer",
+      "style": "bold-announcement",
+      "type": "Annonce commerciale",
+      "dimensions": [
+        1293,
+        1536
+      ],
+      "palette": [
+        "#000000",
+        "#191919",
+        "#FFFFFF",
+        "#624918",
+        "#362B13"
+      ],
+      "comp": "Titre We are géant superposé, capsule OPEN inclinée, liste services et contacts sans portrait.",
+      "font": "Archivo Black/Montserrat Black/Poppins Black, italique.",
+      "effects": "Dégradé jaune-orange, motifs noirs ton sur ton, halos ambre, ombres douces.",
+      "tip": "La typographie seule peut porter le concept ; une seule annonce doit dominer.",
+      "image": "references/BUSINESS-001.webp"
+    },
+    {
+      "id": "CONCERT-003",
+      "name": "Bargoss Concert",
+      "cmd": "concertflyer",
+      "style": "pop-art-street",
+      "type": "Concert pop art",
+      "dimensions": [
+        1152,
+        1536
+      ],
+      "palette": [
+        "#E9E9E9",
+        "#057167",
+        "#E96F02",
+        "#EA9006",
+        "#212221"
+      ],
+      "comp": "Portrait N&B avec contour blanc épais, titre graffiti vert, diagonales orange, date et tarifs en polygones.",
+      "font": "Brush/graffiti display + Anton/Barlow Condensed.",
+      "effects": "Grain, désaturation, contour blanc, formes vectorielles irrégulières.",
+      "tip": "Mélanger photo et vectoriel ; privilégier contraste et lisibilité des trois tarifs.",
+      "image": "references/CONCERT-003.webp"
+    },
+    {
+      "id": "DRINK-001",
+      "name": "Cheers Sobolo",
+      "cmd": "beverageflyer",
+      "style": "fresh-product-hero",
+      "type": "Boisson et fraîcheur",
+      "dimensions": [
+        1229,
+        1536
+      ],
+      "palette": [
+        "#E5E1DE",
+        "#280609",
+        "#660A0B",
+        "#470203",
+        "#78191B"
+      ],
+      "comp": "Bouteille géante en diagonale, texte monumental derrière, ingrédients et contacts de part et d'autre.",
+      "font": "Display bold ludique + script + sans.",
+      "effects": "Condensation, glace transparente, feuilles, reflets spéculaires, rouge profond et ombres.",
+      "tip": "Suggérer la fraîcheur par la matière ; reproduire fidèlement l'emballage et les ingrédients fournis.",
+      "image": "references/DRINK-001.webp"
+    },
+    {
+      "id": "BEAUTY-002",
+      "name": "Enny Beauty",
+      "cmd": "beautyflyer",
+      "style": "luxury-hair-editorial",
+      "type": "Coiffure éditoriale",
+      "dimensions": [
+        1229,
+        1536
+      ],
+      "palette": [
+        "#060A0D",
+        "#A57D63",
+        "#DDDEDE",
+        "#261E1C",
+        "#513D33"
+      ],
+      "comp": "Profil monumental à gauche, cheveux fusionnant avec fond noir, titre et prestations à droite, trois mini portraits.",
+      "font": "Serif expressive type Abril Fatface/Tan Pearl + sans géométrique.",
+      "effects": "Gradient noir-argent, masque progressif, lumière beauté latérale, reflets capillaires, grunge local.",
+      "tip": "Faire des cheveux le sujet principal ; garder le détail et la texture naturels.",
+      "image": "references/BEAUTY-002.webp"
+    },
+    {
+      "id": "DESIGN-001",
+      "name": "Designer",
+      "cmd": "graphicdesignflyer",
+      "style": "creative-tools",
+      "type": "Services créatifs",
+      "dimensions": [
+        1536,
+        1536
+      ],
+      "palette": [
+        "#FFFFFF",
+        "#000000",
+        "#F2F2F1",
+        "#6A6868",
+        "#F17716"
+      ],
+      "comp": "Mot DE/SIG/NER en trois lignes, stylets traversant les lettres, smartphone en diagonale et liste services.",
+      "font": "Archivo Black/Montserrat Black/Poppins Black.",
+      "effects": "Grille pointillée, masques devant/derrière, ombres, reflets métalliques.",
+      "tip": "Intégrer les outils réels du métier à la composition, sans fausses interfaces inutiles.",
+      "image": "references/DESIGN-001.webp"
+    },
+    {
+      "id": "DESIGN-002",
+      "name": "We Design Brands",
+      "cmd": "graphicdesignflyer",
+      "style": "cinematic-brand",
+      "type": "Identité de marque",
+      "dimensions": [
+        1024,
+        1536
+      ],
+      "palette": [
+        "#101014",
+        "#2A1D15",
+        "#4E3627",
+        "#A35820",
+        "#884314"
+      ],
+      "comp": "Macro œil à droite, titre et prestations à gauche, courbe orange, contact et sceau.",
+      "font": "Gotham/Montserrat Bold + script.",
+      "effects": "Masque noir, lumière chaude, grain de peau, points, cercles, contour fin.",
+      "tip": "Utiliser une métaphore visuelle forte pour évoquer la perception et l'impact de marque.",
+      "image": "references/DESIGN-002.webp"
+    },
+    {
+      "id": "SPORT-001",
+      "name": "Live Fitness Show",
+      "cmd": "sportflyer",
+      "style": "athletic-editorial",
+      "type": "Sport et programme live",
+      "dimensions": [
+        854,
+        1536
+      ],
+      "palette": [
+        "#0D0C0C",
+        "#EDEDEE",
+        "#4C0404",
+        "#A39E9E",
+        "#605555"
+      ],
+      "comp": "Quatre portraits rouges en panneaux, mêmes sujets N&B en action au premier plan, programme en lignes sur papier blanc.",
+      "font": "Anton/Oswald/Barlow Condensed + italique.",
+      "effects": "Papier froissé et déchiré, bichromie, grain textile ; présentation portfolio sombre.",
+      "tip": "Montrer les sportifs en action et structurer le planning. Distinguer le mockup du flyer final.",
+      "image": "references/SPORT-001.webp"
+    },
+    {
+      "id": "CHURCH-004",
+      "name": "Sermon Notes",
+      "cmd": "churcheventflyer",
+      "style": "red-stage-editorial",
+      "type": "Prédication scénique",
+      "dimensions": [
+        1155,
+        1536
+      ],
+      "palette": [
+        "#120606",
+        "#9B0D06",
+        "#FEFEFE",
+        "#BB0D05",
+        "#D90F07"
+      ],
+      "comp": "Panneau blanc incliné, titre rouge géant, deux poses du prédicateur sur deux plans.",
+      "font": "Druk/Anton/Tungsten condensé.",
+      "effects": "Faisceaux, gélatine rouge, formes translucides, grain, masque monochrome.",
+      "tip": "Donner du mouvement à la prédication par la perspective et les gestes.",
+      "image": "references/CHURCH-004.webp"
+    },
+    {
+      "id": "CHURCH-005",
+      "name": "Aviva-Nos",
+      "cmd": "churcheventflyer",
+      "style": "revival-fire",
+      "type": "Réveil spirituel",
+      "dimensions": [
+        864,
+        1536
+      ],
+      "palette": [
+        "#741616",
+        "#450D14",
+        "#5C0C14",
+        "#C59078",
+        "#921D16"
+      ],
+      "comp": "Quatre portraits sur deux niveaux, titre compact fragmenté, flamme, informations en bas.",
+      "font": "Ultra-condensée + serif + sans étendue.",
+      "effects": "Lignes concentriques, gradient radial, fuites lumière, fondu rouge des silhouettes.",
+      "tip": "Traduire le thème du réveil par chaleur et symbolique, sans noyer les visages.",
+      "image": "references/CHURCH-005.webp"
+    },
+    {
+      "id": "TICKET-001",
+      "name": "Hype vs Music & Comedy",
+      "cmd": "eventticketflyer",
+      "style": "multi-tier",
+      "type": "Billetterie",
+      "dimensions": [
+        1152,
+        1536
+      ],
+      "palette": [
+        "#D2D2D2",
+        "#102A1D",
+        "#344036",
+        "#665F53",
+        "#65AB45"
+      ],
+      "comp": "Cinq billets horizontaux, même composition, portrait à droite et souche tarifaire verticale colorée.",
+      "font": "Sans extra-bold texturée, chiffres épais et condensée.",
+      "effects": "Grain imprimé, texture pointillée, bords simulant perforation, couleurs par tarif.",
+      "tip": "Un ticket par catégorie ; code unique et code-barres réel si nécessaire. Ne pas confondre planche et ticket individuel.",
+      "image": "references/TICKET-001.webp"
+    },
+    {
+      "id": "REGISTRATION-001",
+      "name": "Registration Now Open",
+      "cmd": "registrationflyer",
+      "style": "prism-conversion",
+      "type": "Inscription événementielle",
+      "dimensions": [
+        1232,
+        1536
+      ],
+      "palette": [
+        "#135243",
+        "#062123",
+        "#1C5D5B",
+        "#196C6F",
+        "#707256"
+      ],
+      "comp": "Groupe de portraits en haut, panneau central, QR et URL en grand, footer lieu/date/heure.",
+      "font": "Montserrat ExtraBold/Gotham/Archivo Bold.",
+      "effects": "Brume verte, réfraction prismatique, halos et photo atténuée.",
+      "tip": "Prioriser l'action d'inscription. Générer le QR à part depuis l'URL réelle et tester après export.",
+      "image": "references/REGISTRATION-001.webp"
+    },
+    {
+      "id": "GREETING-001",
+      "name": "Happy New Year",
+      "cmd": "newyearflyer",
+      "style": "conceptual-landscape",
+      "type": "Vœux",
+      "dimensions": [
+        1152,
+        1536
+      ],
+      "palette": [
+        "#EBE7DD",
+        "#985244",
+        "#AAD9E5",
+        "#DA9A6F",
+        "#B47057"
+      ],
+      "comp": "Année géante empilée derrière un couple, dunes, ciel bleu, origami et oiseaux.",
+      "font": "Sans extra-bold étendue + script signature.",
+      "effects": "Grain argentique, nuages, plumes, réfraction, ombres au sol.",
+      "tip": "Les chiffres deviennent une architecture ; conserver le message humain et l'année correcte.",
+      "image": "references/GREETING-001.webp"
+    },
+    {
+      "id": "CAMPAIGN-001",
+      "name": "Event Campaign & Identity",
+      "cmd": "eventcampaignflyer",
+      "style": "corporate-identity",
+      "type": "Identité événementielle",
+      "dimensions": [
+        1229,
+        1536
+      ],
+      "palette": [
+        "#051208",
+        "#EDDD83",
+        "#156843",
+        "#112B1D",
+        "#333428"
+      ],
+      "comp": "Plusieurs affiches inclinées superposées ; intervenants en grille, compte à rebours, inscription et sponsors.",
+      "font": "Satoshi/Neue Montreal/Helvetica Now.",
+      "effects": "Grain, grille verticale, ombres portées, dégradés verts et or.",
+      "tip": "Créer une campagne avec mêmes tokens graphiques et différentes compositions ; livrer les supports séparément.",
+      "image": "references/CAMPAIGN-001.webp"
+    },
+    {
+      "id": "NIGHTCLUB-003",
+      "name": "Reeplay Nightlife",
+      "cmd": "nightclubflyer",
+      "style": "golden-retro",
+      "type": "Nightlife rétro",
+      "dimensions": [
+        864,
+        1536
+      ],
+      "palette": [
+        "#080808",
+        "#22140D",
+        "#F2E139",
+        "#A0512D",
+        "#C5962E"
+      ],
+      "comp": "Portrait afro central, titre gothique incurvé monumental, infos latérales et footer compact.",
+      "font": "Display angulaire personnalisée + brush script + sans étendue.",
+      "effects": "Métal doré texturé, lignes fines ondulées, rim light rouge et bleu, noirs profonds.",
+      "tip": "Le rétro vient du stylisme et des lettres ; garder l'or comme accent structurant.",
+      "image": "references/NIGHTCLUB-003.webp"
+    },
+    {
+      "id": "CHURCH-006",
+      "name": "The Jesus Picnic",
+      "cmd": "churcheventflyer",
+      "style": "outdoor-fellowship",
+      "type": "Sortie communautaire",
+      "dimensions": [
+        1229,
+        1536
+      ],
+      "palette": [
+        "#839E36",
+        "#FCFDFC",
+        "#CCDB8B",
+        "#824F34",
+        "#6D8B28"
+      ],
+      "comp": "Titre façon autocollant, trois tirages photo inclinés, arrière-plan d'activités désaturé, date et tarifs.",
+      "font": "Anton/Tungsten/Druk Condensed.",
+      "effects": "Grain, contours blancs, ombres de collage, cadres colorés, lumière chaude.",
+      "tip": "Évoquer la convivialité et le mouvement ; montrer activités, lieu de rendez-vous et tarifs.",
+      "image": "references/CHURCH-006.webp"
+    },
+    {
+      "id": "NIGHTCLUB-004",
+      "name": "Saturday Night",
+      "cmd": "nightclubflyer",
+      "style": "tropical-cinematic",
+      "type": "Nightlife tropical nocturne",
+      "dimensions": [
+        1229,
+        1536
+      ],
+      "palette": [
+        "#150202",
+        "#9D3918",
+        "#77190B",
+        "#4B0907",
+        "#673624"
+      ],
+      "comp": "Portrait géant intégré à une avenue de palmiers, titre script lumineux, footer trois colonnes.",
+      "font": "Script expressif + sans étendue type Eurostile.",
+      "effects": "Chaussée humide, reflets rouges, brume, rim light, vignettage et fondu bas.",
+      "tip": "Harmoniser les sources de lumière entre rue et portrait ; corriger les horaires incohérents du modèle.",
+      "image": "references/NIGHTCLUB-004.webp"
+    },
+    {
+      "id": "CHURCH-007",
+      "name": "A Moment in Eden",
+      "cmd": "churcheventflyer",
+      "style": "golden-worship",
+      "type": "Adoration lumineuse",
+      "dimensions": [
+        1229,
+        1536
+      ],
+      "palette": [
+        "#FFFFFF",
+        "#DF8413",
+        "#FEDC6E",
+        "#FEEE9A",
+        "#AA540E"
+      ],
+      "comp": "Trois portraits débordant de deux panneaux arrondis, sceau d'édition, titre et lieu en bas.",
+      "font": "Display géométrique personnalisée + sans moderne.",
+      "effects": "Rayons radiaux, gradient ambre, photo de foule teintée, masques arrondis.",
+      "tip": "Adapter la luminosité et les couleurs à l'adoration ; séparer le nom de l'événement des informations pratiques.",
+      "image": "references/CHURCH-007.webp"
+    },
+    {
+      "id": "EDUCATION-001",
+      "name": "Kulclass",
+      "cmd": "educationflyer",
+      "style": "dynamic-edtech",
+      "type": "Formation technologique",
+      "dimensions": [
+        1180,
+        1536
+      ],
+      "palette": [
+        "#F8F3F9",
+        "#21073E",
+        "#AC0AD3",
+        "#481852",
+        "#C09080"
+      ],
+      "comp": "Panneau violet incliné, photos apprentissage en haut, étudiant avec ordinateur à droite, bandes de tarifs.",
+      "font": "Anton Italic/Barlow Condensed ExtraBold/Montserrat.",
+      "effects": "Lumière magenta, ombres géométriques, gradient violet, badges 3D.",
+      "tip": "Regrouper les formations par durée et prix ; vérifier les promesses de certification.",
+      "image": "references/EDUCATION-001.webp"
+    },
+    {
+      "id": "GAMING-001",
+      "name": "Indoor Games",
+      "cmd": "gamingflyer",
+      "style": "playful-geometric",
+      "type": "Jeux et loisirs",
+      "dimensions": [
+        1195,
+        1536
+      ],
+      "palette": [
+        "#FFFFFF",
+        "#D34420",
+        "#DE681C",
+        "#DCDEDA",
+        "#EBEAE8"
+      ],
+      "comp": "Manette géante, cadre blanc découpé irrégulier, dés et cartes sur les bords, titre polygonal.",
+      "font": "Display polygonale ludique, sans géométrique.",
+      "effects": "Grain, poussière, rayures fines, ombre de contact, objets détourés.",
+      "tip": "La forme du titre traduit le jeu ; conserver espace et lisibilité autour du produit.",
+      "image": "references/GAMING-001.webp"
+    },
+    {
+      "id": "CHURCH-008",
+      "name": "Annual Youth Weekend",
+      "cmd": "churcheventflyer",
+      "style": "urban-gospel",
+      "type": "Jeunesse gospel",
+      "dimensions": [
+        1229,
+        1536
+      ],
+      "palette": [
+        "#322B32",
+        "#147094",
+        "#0F597C",
+        "#C6AFC3",
+        "#32BFE7"
+      ],
+      "comp": "Trois portraits, pont et skyline, script géant blanc, programme en deux colonnes.",
+      "font": "Script expressif + sans étendue extra-bold.",
+      "effects": "Lignes ondulées, fuites cyan/lavande, masques et fondu inférieur.",
+      "tip": "Distinguer clairement les deux journées et les rôles des intervenants.",
+      "image": "references/CHURCH-008.webp"
+    },
+    {
+      "id": "NIGHTCLUB-005",
+      "name": "Back to School Party",
+      "cmd": "nightclubflyer",
+      "style": "school-street-grunge",
+      "type": "Soirée thématique adulte",
+      "dimensions": [
+        1044,
+        1536
+      ],
+      "palette": [
+        "#0F70CD",
+        "#F3FAFD",
+        "#0B2261",
+        "#02399C",
+        "#0249B5"
+      ],
+      "comp": "Portrait mode adulte, casiers bleus, graffiti derrière, cravate rouge, étiquettes inclinées.",
+      "font": "Graffiti brush + slab serif texturée.",
+      "effects": "Spray, craie, grain grunge, rubans froissés, flèches et couronnes dessinées.",
+      "tip": "Créer une composition originale sur le thème ; ne pas reprendre le filigrane ni le visuel source. Événement nightlife réservé aux adultes selon règles locales.",
+      "image": "references/NIGHTCLUB-005.webp"
+    },
+    {
+      "id": "NIGHTCLUB-006",
+      "name": "Afro Piano",
+      "cmd": "nightclubflyer",
+      "style": "tropical-fashion",
+      "type": "Nightlife mode tropicale",
+      "dimensions": [
+        864,
+        1536
+      ],
+      "palette": [
+        "#FA8862",
+        "#5E413E",
+        "#217081",
+        "#D56D53",
+        "#8B7859"
+      ],
+      "comp": "Portrait en contre-plongée, feuillages sur plusieurs plans, ciel turquoise et titre serif blanc.",
+      "font": "Didot/Bodoni Moda + sans condensée.",
+      "effects": "Voile pêche, lumière solaire, reflets lunettes, feuillage flou en avant-plan.",
+      "tip": "Transposer la photographie de mode au flyer musical et préserver une vraie profondeur optique.",
+      "image": "references/NIGHTCLUB-006.webp"
+    },
+    {
+      "id": "NIGHTCLUB-007",
+      "name": "Fusion Friday",
+      "cmd": "nightclubflyer",
+      "style": "golden-hiphop-luxury",
+      "type": "Hip-hop luxueux",
+      "dimensions": [
+        1185,
+        1536
+      ],
+      "palette": [
+        "#452518",
+        "#33180F",
+        "#995B34",
+        "#F7E89E",
+        "#EEC771"
+      ],
+      "comp": "Portrait frontal symétrique serré, bijoux, lunettes strass, titre doré et script blanc, horaire en bas.",
+      "font": "Archivo/Montserrat Black custom + script + condensée.",
+      "effects": "Feuille d'or, extrusion légère, trame de points, halos, grain, coup de pinceau rouge.",
+      "tip": "Utiliser bijoux et attitude comme narration ; maîtriser les reflets sans plastique artificiel.",
+      "image": "references/NIGHTCLUB-007.webp"
+    },
+    {
+      "id": "EDUCATION-002",
+      "name": "Volunteers Leadership Training",
+      "cmd": "educationflyer",
+      "style": "leadership-editorial",
+      "type": "Formation institutionnelle",
+      "dimensions": [
+        1229,
+        1536
+      ],
+      "palette": [
+        "#FFFFFF",
+        "#5E0135",
+        "#875B6B",
+        "#B28284",
+        "#BBA2B3"
+      ],
+      "comp": "Grille texte gauche / formatrice droite, panneau cours prune, prix orange et zone inscription blanche.",
+      "font": "Montserrat/Gotham/Satoshi Bold + script ponctuel.",
+      "effects": "Photo atténuée, gradient prune-rose, séparation courbe, ombres douces.",
+      "tip": "Faire ressortir programme, tarif, formateur et inscription ; QR réel si URL fournie.",
+      "image": "references/EDUCATION-002.webp"
+    },
+    {
+      "id": "AWARDS-001",
+      "name": "Dean's Awards",
+      "cmd": "awardsflyer",
+      "style": "golden-trophy-gala",
+      "type": "Remise de prix",
+      "dimensions": [
+        1229,
+        1536
+      ],
+      "palette": [
+        "#060401",
+        "#E3A334",
+        "#F8F3CA",
+        "#51472C",
+        "#34270F"
+      ],
+      "comp": "Trophée étoile géant à gauche, titre blanc à droite, bloc date/lieu contour or, logos et contacts.",
+      "font": "Helvetica Now/Avenir/Montserrat + script.",
+      "effects": "Or poli, ruban de lumière en spirale, étoiles floues, reflets métal et noir profond.",
+      "tip": "Un objet symbolique peut porter le prestige sans portrait ; éclairage cohérent et informations institutionnelles exactes.",
+      "image": "references/AWARDS-001.webp"
+    }
+  ],
+  "aliases": {
+    "techproductflyer": {
+      "category": "productflyer",
+      "refs": [
+        "TECH-001",
+        "TECH-002"
+      ]
+    },
+    "beautyflyer": {
+      "category": "productflyer",
+      "refs": [
+        "BEAUTY-001",
+        "BEAUTY-002"
+      ]
+    },
+    "hairflyer": {
+      "category": "productflyer",
+      "refs": [
+        "BEAUTY-002"
+      ]
+    },
+    "beverageflyer": {
+      "category": "productflyer",
+      "refs": [
+        "DRINK-001"
+      ]
+    },
+    "foodpromoflyer": {
+      "category": "restaurantflyer",
+      "refs": [
+        "FOOD-001"
+      ]
+    },
+    "sermonflyer": {
+      "category": "churcheventflyer",
+      "refs": [
+        "CHURCH-002",
+        "CHURCH-004"
+      ]
+    },
+    "leadershipflyer": {
+      "category": "educationflyer",
+      "refs": [
+        "EDUCATION-002"
+      ]
+    },
+    "galaflyer": {
+      "category": "awardsflyer",
+      "refs": [
+        "AWARDS-001"
+      ]
+    },
+    "eventcampaignflyer": {
+      "category": "countdownflyer",
+      "refs": [
+        "CAMPAIGN-001"
+      ]
+    },
+    "flyersventchurchrandom": {
+      "category": "churcheventflyer",
+      "refs": []
+    },
+    "eventpremuimflyerbarnightclub": {
+      "category": "nightclubflyer",
+      "refs": []
+    },
+    "makeeventflyerrandomdata": {
+      "category": "auto",
+      "refs": []
+    }
+  }
+}
