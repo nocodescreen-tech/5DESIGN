@@ -1,0 +1,17 @@
+export const normalize=s=>String(s??'').trim();
+export function optionsFor(catalog,command){
+ const alias=catalog.aliases[command],primary=alias?.category||command;
+ const category=catalog.categories.find(c=>c.cmd===primary);
+ let refs=catalog.references.filter(r=>r.cmd===primary || catalog.aliases[r.cmd]?.category===primary || (primary==='discountflyer'&&r.id==='FOOD-001'));
+ if(alias?.refs.length)refs=catalog.references.filter(r=>alias.refs.includes(r.id));
+ if(primary==='auto')refs=catalog.references;
+ const styles=[...new Set([...refs.map(r=>r.style),...(alias?.refs.length?[]:category?.styles||[])])];return {category,refs,styles};
+}
+export function generate(catalog,state){
+ const {category,refs}=optionsFor(catalog,state.command),reference=refs.find(r=>r.id===state.reference);
+ const mode=['makeeventflyerrandomdata','flyersventchurchrandom'].includes(state.command)?'random':state.mode;
+ const style=reference?.style||state.style||'auto',palette=state.paletteMode==='reference'&&reference?reference.palette.join(', '):state.paletteMode==='custom'?normalize(state.palette)||'auto':'auto';
+ const entries=Object.entries(state.fields||{}).filter(([,v])=>normalize(v));
+ return ['/'+state.command+(mode==='random'?' random':''),'--style '+style,...(reference?['--reference '+reference.id]:[]),'--format '+state.format,'--language '+state.language,'--quality '+state.quality,'--palette '+palette,'--overlays '+(state.overlays?.length?state.overlays.join(', '):'auto'),'--photo '+state.photo,'--support '+state.support,'--no-ai-vibe','--original-composition','--quality-control',state.research?'--research Pinterest, Behance, références professionnelles ; signaler les sources inaccessibles.':'--use-existing-design-library','','DIRECTION ARTISTIQUE — 5DESIGN / 5DEV V4.1',category?.rule||'Choisir une famille adaptée au brief.',...(reference?['Composition : '+reference.comp,'Typographies suggérées : '+reference.font,'Effets observés : '+reference.effects,'Principe : '+reference.tip,'Ne pas reproduire le visuel, les personnes, les logos, les signatures ou les coordonnées de la référence.']:[]),'Construire un concept original ; maîtriser grille, hiérarchie, perspective, éclairage, détourage, colorimétrie et lisibilité mobile. Les effets restent subordonnés au concept.','Préserver les photos et produits fournis ; ne pas inventer de portraits de personnes réelles. Aucun faux QR code ni revendication non vérifiée.','Vérifier orthographe, dates, heures, prix, contact et format. Ne jamais imprimer les instructions de génération sur le flyer.','',mode==='random'?'DONNÉES FICTIVES : inventer un événement ou produit clairement fictif ; pas de faux contact actif ni URL réelle.':'DONNÉES PERSONNALISÉES : ne pas inventer les informations réelles manquantes.',...entries.map(([k,v])=>k+' : '+normalize(v)),...(state.extra?['Directives supplémentaires : '+normalize(state.extra)]:[]),'Créer le flyer demandé ; si campagne complète, produire les supports séparément avec une identité cohérente.'].join('\n');
+}
+export function validate(state){const warnings=[];if(state.mode==='custom'&&!Object.values(state.fields||{}).some(v=>normalize(v)))warnings.push('Aucune donnée personnalisée renseignée.');if(state.paletteMode==='custom'&&(!state.palette||!state.palette.split(/[,\s]+/).filter(Boolean).every(x=>/^#[0-9a-f]{6}$/i.test(x))))warnings.push('Palette HEX invalide : utiliser #RRGGBB.');if(state.photo==='preserve-uploaded-photo')warnings.push('Joindre les photos originales au moteur de génération.');return warnings;}

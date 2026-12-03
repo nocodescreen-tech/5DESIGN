@@ -1,0 +1,2 @@
+CREATE TABLE IF NOT EXISTS design_documents (namespace text NOT NULL CHECK(namespace IN ('projects','references','favorites')), id text NOT NULL, body jsonb NOT NULL CHECK(jsonb_typeof(body)='object'), updated_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(namespace,id));
+CREATE TABLE IF NOT EXISTS design_catalog (version text PRIMARY KEY, body jsonb NOT NULL, created_at timestamptz NOT NULL DEFAULT now());

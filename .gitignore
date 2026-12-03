@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+node_modules/
+.data/
+public/references/*
+!public/references/.gitkeep
