@@ -11,12 +11,8 @@ npm start
 ```
 Ouvrir http://127.0.0.1:3000. En local, le stockage est sur disque si DATABASE_URL est absente.
 
-## Déploiement Render + Neon
-Le fichier render.yaml définit un service Node.js Free, sans créer de nouvelle base. Connecter ce dépôt à Render via New > Blueprint. Saisir les deux secrets dans le tableau de bord, jamais dans GitHub :
-- DATABASE_URL : chaîne PostgreSQL Neon du projet 5DESIGN, base fivedesign (SSL requis).
-- APP_PASSWORD : mot de passe privé aléatoire de 16 caractères minimum.
-
-Identifiant HTTP Basic : studio. Déployer uniquement derrière HTTPS. Le serveur refuse de démarrer en production sans DATABASE_URL, ou en écoute publique sans mot de passe suffisamment long. Vérifier /health : {"ok":true,"storage":"postgresql"}. Puis tester création d'un projet, rechargement et persistance après redéploiement. Le plan gratuit Render peut se mettre en veille.
+## Déploiement permanent + Neon
+Utiliser Railway Hobby (Serverless désactivé) ou un VPS Docker. Connecter le dépôt GitHub, conserver la base Neon existante. Configurer NODE_ENV=production, HOST=0.0.0.0, DATABASE_URL et APP_PASSWORD (16 caractères minimum) comme secrets dans l’hébergeur, jamais dans GitHub. Le port est injecté par Railway. Le Dockerfile fournit un runtime Node 22 non-root. Configurer le healthcheck /health et vérifier storage=postgresql. L’identifiant HTTP Basic est studio. Utiliser HTTPS. Aucun hébergeur n’a été activé ni abonnement souscrit.
 
 ## Références
 Les 41 fiches sont dans public/catalog.json et initialisées dans Neon. Les visuels Pinterest originaux ne sont pas publiés : importer les images autorisées via la bibliothèque privée. Les polices et effets sont des estimations. Les commandes sont des instructions pour un moteur de génération, pas un générateur d'images autonome.
