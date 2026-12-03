@@ -1,0 +1,44 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "buildCommand": "node scripts/build-vercel.mjs",
+  "outputDirectory": "dist",
+  "rewrites": [
+    {
+      "source": "/",
+      "destination": "/api/studio?__studio_path="
+    },
+    {
+      "source": "/index.html",
+      "destination": "/api/studio?__studio_path=index.html"
+    },
+    {
+      "source": "/style.css",
+      "destination": "/api/studio?__studio_path=style.css"
+    },
+    {
+      "source": "/app.mjs",
+      "destination": "/api/studio?__studio_path=app.mjs"
+    },
+    {
+      "source": "/engine.mjs",
+      "destination": "/api/studio?__studio_path=engine.mjs"
+    },
+    {
+      "source": "/catalog.json",
+      "destination": "/api/studio?__studio_path=catalog.json"
+    },
+    {
+      "source": "/health",
+      "destination": "/api/studio?__studio_path=health"
+    },
+    {
+      "source": "/api/:namespace(projects|references|favorites)",
+      "destination": "/api/studio?__studio_path=api/:namespace"
+    },
+    {
+      "source": "/api/:namespace(projects|references|favorites)/:id",
+      "destination": "/api/studio?__studio_path=api/:namespace/:id"
+    }
+  ]
+}
