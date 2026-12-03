@@ -1,5 +1,5 @@
 version: 1
-project: 5design
+project: fivedesign
 build:
   install: npm install
 runtime:
