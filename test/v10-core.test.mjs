@@ -82,3 +82,61 @@ test('LOT 10: V10 modular assets (/styles/v10.css and /modules/v10-ui.mjs) are s
   assert.equal(jsRes.status, 200);
   assert.match(jsRes.headers.get('content-type'), /javascript/);
 });
+
+test('AUDIT: Real orchestrator executes parallel specialists + sequential director', async () => {
+  const { executeOrchestration } = await import('../src/services/orchestrator.mjs');
+  const calls = [];
+  const res = await executeOrchestration('reverse_design', { query: 'calques masque photoshop' }, 'balanced', async ({ agent }) => {
+    calls.push(agent.id);
+    return `Output from ${agent.id}`;
+  });
+  assert.ok(res.completedAgents >= 3);
+  assert.equal(calls.at(-1), 'creative_director');
+  assert.match(res.synthesis, /creative_director/);
+  assert.equal(res.contradictions.length, 0);
+});
+
+test('AUDIT: Supabase Storage template upload & distributed rate limit', async () => {
+  const oldFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const u = String(input);
+    if (u.includes('/auth/v1/user')) {
+      return new Response(JSON.stringify({ id: '11111111-1111-4111-8111-111111111111', email: 'test@example.com' }), { status: 200 });
+    }
+    if (u.includes('/storage/v1/object/5design-templates/')) {
+      assert.equal(init.method, 'POST');
+      return new Response(JSON.stringify({ Key: '5design-templates/u/NIGHTCLUB-001.webp' }), { status: 200 });
+    }
+    if (u.includes('v10_rate_limits') && (!init?.method || init.method === 'GET')) {
+      return new Response(JSON.stringify([{ request_count: 99 }]), { status: 200 });
+    }
+    return new Response(JSON.stringify([]), { status: 200 });
+  };
+  try {
+    const upRes = await worker.fetch(new Request('https://5design.vercel.app/api/v10/storage/templates/NIGHTCLUB-001', {
+      method: 'PUT',
+      headers: {
+        Cookie: '__Host-5d_access=test-access',
+        Origin: 'https://5design.vercel.app',
+        'Content-Type': 'image/webp',
+      },
+      body: new Uint8Array([0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50]),
+    }), {});
+    assert.equal(upRes.status, 200);
+    const upJson = await upRes.json();
+    assert.equal(upJson.url, '/api/v10/storage/templates/NIGHTCLUB-001');
+
+    const limitedRes = await worker.fetch(new Request('https://5design.vercel.app/api/ai/models', {
+      method: 'POST',
+      headers: {
+        Cookie: '__Host-5d_access=test-access',
+        Origin: 'https://5design.vercel.app',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+    }), {});
+    assert.equal(limitedRes.status, 429);
+  } finally {
+    globalThis.fetch = oldFetch;
+  }
+});

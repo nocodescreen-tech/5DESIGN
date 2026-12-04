@@ -107,3 +107,72 @@ export async function deleteDomainEntity(db, userId, domain, id) {
     }, 'DELETE');
   }
 }
+
+export const TEMPLATE_BUCKET = '5design-templates';
+
+export async function uploadTemplateBinary(accessToken, userId, templateId, bytes, contentType = 'image/webp') {
+  const objectPath = `${userId}/${templateId}.webp`;
+  const url = new URL(`/storage/v1/object/${TEMPLATE_BUCKET}/${objectPath}`, DB_ORIGIN);
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      apikey: PUBLIC_KEY,
+      Authorization: 'Bearer ' + accessToken,
+      'Content-Type': contentType,
+      'x-upsert': 'true',
+    },
+    body: bytes,
+    redirect: 'manual',
+  });
+  if (!res.ok) throw Error('SUPABASE_STORAGE_HTTP_' + res.status);
+  return { bucket: TEMPLATE_BUCKET, path: objectPath };
+}
+
+export async function downloadTemplateBinary(accessToken, userId, templateId) {
+  const objectPath = `${userId}/${templateId}.webp`;
+  const url = new URL(`/storage/v1/object/${TEMPLATE_BUCKET}/${objectPath}`, DB_ORIGIN);
+  const res = await fetch(url, {
+    method: 'GET',
+    headers: {
+      apikey: PUBLIC_KEY,
+      Authorization: 'Bearer ' + accessToken,
+    },
+    redirect: 'manual',
+  });
+  if (!res.ok) throw Error('SUPABASE_STORAGE_HTTP_' + res.status);
+  return {
+    contentType: res.headers.get('content-type') || 'image/webp',
+    body: await res.arrayBuffer(),
+  };
+}
+
+export async function checkDistributedRateLimit(db, userId, routeKey, maxPerMinute = 6) {
+  const now = new Date();
+  now.setUTCSeconds(0, 0);
+  const windowStart = now.toISOString();
+  try {
+    const rows = await db('v10_rate_limits', {
+      select: 'request_count',
+      user_id: 'eq.' + userId,
+      route_key: 'eq.' + routeKey,
+      window_start: 'eq.' + windowStart,
+      limit: '1',
+    });
+    const current = rows[0]?.request_count || 0;
+    if (current >= maxPerMinute) {
+      return { allowed: false, distributed: true, remaining: 0 };
+    }
+    await db('v10_rate_limits', { on_conflict: 'user_id,route_key,window_start' }, 'POST', {
+      user_id: userId,
+      route_key: routeKey,
+      window_start: windowStart,
+      request_count: current + 1,
+    });
+    return { allowed: true, distributed: true, remaining: Math.max(0, maxPerMinute - (current + 1)) };
+  } catch (e) {
+    if (/SUPABASE_HTTP_404/.test(String(e.message))) {
+      return { allowed: true, distributed: false, remaining: maxPerMinute };
+    }
+    throw e;
+  }
+}

@@ -1,0 +1,83 @@
+import http from 'node:http';
+import catalog from '../public/catalog.json' with { type: 'json' };
+import worker from '../src/vercel/handler.mjs';
+import { LAB_SECTIONS } from '../src/vercel/nvidia.mjs';
+
+// In-memory store simulating Supabase REST & NVIDIA API for local E2E browser testing
+const docs = new Map();
+const user = { id: '11111111-1111-4111-8111-111111111111', email: 'e2e@5design.test' };
+
+globalThis.fetch = async (input, init = {}) => {
+  const url = String(input);
+  if (url.includes('/auth/v1/user')) {
+    return new Response(JSON.stringify(user), { status: 200 });
+  }
+  if (url.includes('/rest/v1/design_catalog')) {
+    return new Response(JSON.stringify([{ body: catalog }]), { status: 200 });
+  }
+  if (url.includes('/rest/v1/v10_entities') || url.includes('/rest/v1/design_user_documents')) {
+    const method = init.method || 'GET';
+    const u = new URL(url);
+    const domain = u.searchParams.get('domain')?.replace('eq.', '') || u.searchParams.get('namespace')?.replace('eq.', '') || 'default';
+    if (method === 'POST') {
+      const payload = JSON.parse(init.body);
+      const docDomain = payload.domain || payload.namespace || domain;
+      const key = `${docDomain}:${payload.id}`;
+      docs.set(key, payload.body);
+      return new Response('[]', { status: 200 });
+    }
+    if (method === 'DELETE') {
+      const id = u.searchParams.get('id')?.replace('eq.', '');
+      docs.delete(`${domain}:${id}`);
+      return new Response('[]', { status: 200 });
+    }
+    const items = [];
+    for (const [k, v] of docs.entries()) {
+      if (k.startsWith(domain + ':')) items.push({ body: v });
+    }
+    return new Response(JSON.stringify(items), { status: 200 });
+  }
+  if (url.includes('/rest/v1/v10_rate_limits')) {
+    return new Response(JSON.stringify([]), { status: 200 });
+  }
+  if (url.includes('integrate.api.nvidia.com')) {
+    const body = JSON.parse(init.body || '{}');
+    const isLab = JSON.stringify(body).includes('forensique');
+    if (isLab) {
+      const sections = Object.fromEntries(LAB_SECTIONS.map((s) => [s, `Analyse E2E pour ${s} — observation vérifiée.`]));
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(sections) } }] }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ choices: [{ message: { content: 'Réponse E2E Creative Copilot.' } }] }), { status: 200 });
+  }
+  return new Response('[]', { status: 200 });
+};
+
+process.env.CLE_NVIDIA = 'e2e-dummy-key';
+
+const server = http.createServer(async (req, res) => {
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const body = chunks.length ? Buffer.concat(chunks) : undefined;
+  const headers = new Headers();
+  for (const [k, v] of Object.entries(req.headers)) {
+    if (v != null) headers.set(k, Array.isArray(v) ? v.join(', ') : v);
+  }
+  if (headers.get('origin')) headers.set('origin', origin);
+  if (!headers.get('cookie')?.includes('__Host-5d_access=')) {
+    headers.set('cookie', '__Host-5d_access=e2e-test-token');
+  }
+  const request = new Request(origin + req.url, {
+    method: req.method,
+    headers,
+    body: ['GET', 'HEAD'].includes(req.method) ? undefined : body,
+  });
+  const response = await worker.fetch(request, {});
+  res.writeHead(response.status, Object.fromEntries(response.headers.entries()));
+  const buf = Buffer.from(await response.arrayBuffer());
+  res.end(buf);
+});
+
+server.listen(0, '127.0.0.1', () => {
+  console.log(`E2E_URL=http://127.0.0.1:${server.address().port}`);
+});

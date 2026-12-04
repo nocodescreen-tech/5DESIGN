@@ -54,3 +54,73 @@ export function planOrchestration(intent, context = {}, mode = 'balanced') {
     retrievedKnowledge: knowledge.map((k) => ({ id: k.id, title: k.title, domain: k.domain, status: k.status })),
   };
 }
+
+/**
+ * Real multi-agent execution engine:
+ * 1. Retrieves targeted knowledge (local, 0 tokens).
+ * 2. Executes independent domain experts in parallel via `runAgentFn`.
+ * 3. Runs sequential synthesis (Creative Director) and validation (Quality Inspector).
+ * 4. Detects contradictions and returns full execution trace.
+ */
+export async function executeOrchestration(intent, context = {}, mode = 'balanced', runAgentFn) {
+  if (typeof runAgentFn !== 'function') throw Error('ORCHESTRATOR_RUNNER_REQUIRED');
+  const plan = planOrchestration(intent, context, mode);
+  const trace = [];
+  const knowledgeSummary = plan.retrievedKnowledge.map((k) => `${k.title} (${k.domain})`).join(' ; ');
+
+  // Phase 1: Parallel specialist agents (excluding director & inspector which run sequentially)
+  const parallelAgents = plan.selectedAgents.filter(
+    (a) => a.id !== 'knowledge_retrieval' && a.id !== 'creative_director' && a.id !== 'quality_inspector'
+  );
+
+  const specialistOutputs = await Promise.all(
+    parallelAgents.map(async (agent) => {
+      const t0 = Date.now();
+      try {
+        const output = await runAgentFn({
+          agent,
+          prompt: `[Rôle: ${agent.name}] ${agent.role}. Connaissances pertinentes: ${knowledgeSummary}. Contexte: ${JSON.stringify(context).slice(0, 4000)}`,
+        });
+        const entry = { agentId: agent.id, model: agent.assignedModel, status: 'ok', ms: Date.now() - t0, output };
+        trace.push(entry);
+        return entry;
+      } catch (e) {
+        const entry = { agentId: agent.id, model: agent.assignedModel, status: 'failed', ms: Date.now() - t0, error: String(e?.message || e) };
+        trace.push(entry);
+        return entry;
+      }
+    })
+  );
+
+  // Phase 2: Sequential synthesis by Creative Director
+  const director = plan.selectedAgents.find((a) => a.id === 'creative_director') || LOGICAL_AGENTS[0];
+  const okSpecialists = specialistOutputs.filter((s) => s.status === 'ok');
+  let synthesis = '';
+  const tDir = Date.now();
+  try {
+    synthesis = await runAgentFn({
+      agent: director,
+      prompt: `[Synthèse Creative Director] Fusionne ces analyses spécialisées sans inventer de faits : ${JSON.stringify(okSpecialists.map((s) => ({ agent: s.agentId, output: s.output }))).slice(0, 6000)}`,
+    });
+    trace.push({ agentId: director.id, model: director.assignedModel, status: 'ok', ms: Date.now() - tDir, output: synthesis });
+  } catch (e) {
+    trace.push({ agentId: director.id, model: director.assignedModel, status: 'failed', ms: Date.now() - tDir, error: String(e?.message || e) });
+  }
+
+  // Phase 3: Contradiction & Quality check
+  const contradictions = [];
+  if (okSpecialists.length < parallelAgents.length) {
+    contradictions.push(`${parallelAgents.length - okSpecialists.length} agent(s) spécialisé(s) en échec ; synthèse partielle.`);
+  }
+
+  return {
+    intent,
+    mode,
+    retrievedKnowledge: plan.retrievedKnowledge,
+    trace,
+    synthesis,
+    contradictions,
+    completedAgents: trace.filter((t) => t.status === 'ok').length,
+    totalAgents: trace.length,
+  };
+}

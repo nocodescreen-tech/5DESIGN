@@ -2,8 +2,10 @@ import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,revi
 import {searchReferences} from './research.mjs';
 import { assets } from './assets.mjs';
 import { authRoute,currentUser,token,hasSession } from './auth.mjs';
-import { createDbClient, safeDbFailure, listDomainEntities, upsertDomainEntity, deleteDomainEntity } from '../repositories/supabase.mjs';
+import { createDbClient, safeDbFailure, listDomainEntities, upsertDomainEntity, deleteDomainEntity, uploadTemplateBinary, downloadTemplateBinary, checkDistributedRateLimit } from '../repositories/supabase.mjs';
 import { isValidId, validateReferencePayload, containsBase64Image } from '../validation/validators.mjs';
+import { retrieveRelevantKnowledge } from '../../public/modules/knowledge-base.mjs';
+import { executeOrchestration } from '../services/orchestrator.mjs';
 
 const dbClient = createDbClient;
 const V10_DOMAINS = new Set(['collections', 'visual_reports', 'visual_dna', 'knowledge', 'conversations', 'context_summaries', 'brands', 'campaigns', 'quality_reviews', 'research_sessions', 'creative_preferences']);
@@ -32,9 +34,11 @@ export default { async fetch(req,env){
   let body;try{body=await boundedBody(req,p==='/api/ai/compare'?300*1024:128*1024)}catch{return json({error:'JSON invalide'},400)}
   const allowed=String(process.env.NVIDIA_ALLOWED_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(allowed.length&&!allowed.includes(String(user.email||'').toLowerCase()))return json({error:'Accès IA non autorisé'},403);
-  // Limit calls per warm instance; the provider quota remains the global limit.
+  const perMin=p.endsWith('/lab')?6:p.endsWith('/compress')?3:p.endsWith('/chat')?8:p.endsWith('/generate')?3:2;
   if(!allowAI(user.id,p))return json({error:'Limite temporaire de requêtes IA'},429);
   try{
+   const distLimit=await checkDistributedRateLimit(dbClient(token(req)),user.id,p,perMin).catch(()=>({allowed:true}));
+   if(!distLimit.allowed)return json({error:'Limite distribuée de requêtes IA atteinte'},429);
    if(p==='/api/ai/models')return json({models:await models()});
    if(p==='/api/ai/benchmark')return json(await discover());
    if(p==='/api/ai/generate'){if(typeof body?.brief!=='string'||body.brief.trim().length<10||body.brief.length>10000)return json({error:'Brief invalide (10 à 10000 caractères)'},400);return json(await generateAI(body.brief,undefined,body.mode))}
@@ -45,12 +49,23 @@ export default { async fetch(req,env){
    if(p==='/api/ai/research')return json(await searchReferences(body?.query));
    if(p==='/api/ai/lab')return json(await inspectRegion(body?.image,body?.zone));
    if(p==='/api/ai/compress')return json(await compressContext(body?.messages,body?.previous));
+   if(p==='/api/ai/orchestrate'){
+    const intent=typeof body?.intent==='string'?body.intent:'command_pro';
+    const mode=['fast','balanced','expert'].includes(body?.mode)?body.mode:'balanced';
+    const result=await executeOrchestration(intent,body?.context||{},mode,async({agent,prompt})=>{
+     const r=await creativeChat({context:JSON.stringify(body?.context||{}).slice(0,8000),messages:[{role:'user',content:prompt}],mode:agent.modelTier==='expert'?'expert':agent.modelTier==='fast'?'fast':'balanced'},[]);
+     return r.answer;
+    });
+    return json(result);
+   }
    if(p==='/api/ai/chat'){
     validateChat(body);
     let refs=[],researchStatus='not_requested';
     if(body.research===true){try{const q=String(body.query||body.messages.at(-1).content).slice(0,240);const result=await searchReferences(q);refs=result.results;researchStatus=result.status}catch{researchStatus='failed'}}
-    if(body.stream===true){const stream=await creativeStream(body,refs,undefined,req.signal);return new Response(stream,{headers:{...headers,'Content-Type':'application/x-ndjson; charset=utf-8','X-Research-Status':researchStatus,'X-Accel-Buffering':'no'}})}
-    return json({...await creativeChat(body,refs),researchStatus});
+    const kbCards=retrieveRelevantKnowledge(String(body.messages.at(-1).content)+' '+String(body.query||''),'all',[],3);
+    const enrichedBody={...body,context:JSON.stringify({raw:body.context,knowledge:kbCards.map(k=>({title:k.title,domain:k.domain,definition:k.definition,parameters:k.parameters}))}).slice(0,12000)};
+    if(body.stream===true){const stream=await creativeStream(enrichedBody,refs,undefined,req.signal);return new Response(stream,{headers:{...headers,'Content-Type':'application/x-ndjson; charset=utf-8','X-Research-Status':researchStatus,'X-Accel-Buffering':'no'}})}
+    return json({...await creativeChat(enrichedBody,refs),researchStatus,knowledgeUsed:kbCards.map(k=>k.id)});
    }
    return json({error:'Route inconnue'},404);
   }catch(e){return json({error:/^SEARCH_[A-Z0-9_]+$/.test(e.message)?e.message:safe(e)},503)}
@@ -66,6 +81,22 @@ export default { async fetch(req,env){
  const preferences={notes:body.notes.trim(),mode:body.mode};await db('design_user_documents',{on_conflict:'user_id,namespace,id'},'POST',{user_id:user.id,namespace:'projects',id:'__creative_preferences',body:{id:'__creative_preferences',preferences},updated_at:new Date().toISOString()});return json(preferences);
  }
  if(p==='/catalog.json'&&req.method==='GET'){const r=await db('design_catalog',{select:'body',version:'eq.4.1',limit:'1'});return r.length?json(r[0].body):json({error:'Catalogue absent'},503)}
+ if(p.startsWith('/api/v10/storage/templates/')){
+  const tplId=p.split('/')[5];
+  if(!isValidId(tplId))return json({error:'Identifiant invalide'},400);
+  if(req.method==='GET'){
+   const file=await downloadTemplateBinary(token(req),user.id,tplId);
+   return new Response(file.body,{headers:{...headers,'Content-Type':file.contentType,'Cache-Control':'private, max-age=3600'}});
+  }
+  if(req.method==='PUT'){
+   if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin)return json({error:'Origine interdite'},403);
+   const bytes=await req.arrayBuffer();
+   if(!bytes.byteLength||bytes.byteLength>2*1024*1024)return json({error:'Taille invalide (max 2 Mo)'},400);
+   const stored=await uploadTemplateBinary(token(req),user.id,tplId,bytes,req.headers.get('content-type')||'image/webp');
+   return json({ok:true,...stored,url:'/api/v10/storage/templates/'+encodeURIComponent(tplId)});
+  }
+  return json({error:'Méthode non autorisée'},405);
+ }
  if(p.startsWith('/api/v10/')){
   const parts=p.split('/'),domain=parts[3],id=parts[4];
   if(!V10_DOMAINS.has(domain)||parts.length>5)return json({error:'Domaine inconnu'},404);

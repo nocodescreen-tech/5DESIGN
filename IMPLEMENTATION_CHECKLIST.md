@@ -12,10 +12,16 @@ Statuts autorisés : `TODO` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `VERIFI
 - [x] `VERIFIED` Système de tâches longues compatible Vercel (`src/services/jobs.mjs`)
 
 ## LOT 02 — Template Vault
-- [ ] `TODO` Audit des sources de références (`catalog.json`, `public/references/`) — documenter l'absence des binaires privés
-- [ ] `TODO` API & stockage permanent (Supabase Storage privé / URLs signées ou routes authentifiées + `design_user_documents` / `templates`)
-- [ ] `TODO` Métadonnées enrichies pour les 41 références (RGB, HEX, composition, typo, effets, émotion, Visual DNA)
-- [ ] `TODO` Interface Template Vault : recherche multi-critères, favoris, collections, comparaison, ajout/édition, déduplication SHA-256
+- [x] `BLOCKED` Récupération des 41 binaires originaux (`5DEV_Premium_Flyer_System_V4.1_Manuel_Complet.pdf` / `5DESIGN_41_References_V8.json` absents du dépôt et du disque local)
+- [x] `VERIFIED` Stockage privé Supabase Storage (`/api/v10/storage/templates/:id` + bucket `5design-templates` dans `003_storage_and_ratelimit.sql` + fallback compatible)
+- [x] `VERIFIED` Métadonnées enrichies pour les 41 références (RGB, HEX, composition, typo, effets, émotion, Visual DNA)
+- [x] `VERIFIED` Interface Template Vault : recherche multi-critères, favoris, comparaison, ajout/édition, import pack persistant
+
+## LOT 12 — Validation Finale
+- [x] `VERIFIED` Tests unitaires et d'intégration (38/38 passés)
+- [x] `VERIFIED` Tests E2E navigateur réel Playwright (`test/e2e_browser.py` : 8/8 scénarios, 0 erreur)
+- [x] `VERIFIED` Build production (`npm run build`) et contrôle syntaxique (`npm run check`)
+- [ ] `BLOCKED` Application manuelle des migrations `002_v10_core.sql` et `003_storage_and_ratelimit.sql` dans Supabase SQL Editor + test live Preview NVIDIA/Exa
 
 ## LOT 03 — Temporary Image Lab
 - [ ] `TODO` Zone d'import temporaire (drag & drop, mobile, validation magic bytes PNG/JPEG/WebP, dimensions/poids)

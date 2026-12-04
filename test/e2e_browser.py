@@ -1,0 +1,125 @@
+import subprocess
+import sys
+import time
+import base64
+from pathlib import Path
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+
+# Start local E2E server
+proc = subprocess.Popen(
+    ["node", str(ROOT / "scripts" / "e2e_server.mjs")],
+    stdout=subprocess.PIPE,
+    stderr=subprocess.PIPE,
+    text=True,
+    cwd=str(ROOT),
+)
+
+try:
+    url = None
+    deadline = time.time() + 10
+    while time.time() < deadline:
+        line = proc.stdout.readline().strip()
+        if line.startswith("E2E_URL="):
+            url = line.split("=", 1)[1]
+            break
+    if not url:
+        raise RuntimeError(f"Server failed to start: {proc.stderr.read()}")
+
+    with sync_playwright() as p:
+        browser = p.chromium.launch(headless=True)
+        context = browser.new_context(viewport={"width": 1280, "height": 900})
+        page = context.new_page()
+        errors = []
+        page.on("pageerror", lambda err: errors.append(f"PAGEERROR: {err}"))
+        page.on("console", lambda msg: errors.append(f"CONSOLE_ERROR: {msg.text}") if msg.type == "error" else None)
+
+        page.goto(url, wait_until="networkidle")
+        page.wait_for_selector("#startup", state="hidden", timeout=10000)
+
+        # 1. Verify 41 references in Template Vault
+        page.click('button[data-page="library"]')
+        page.wait_for_selector("#grid .ref-card", timeout=5000)
+        card_count = page.locator("#grid .ref-card").count()
+        assert card_count == 41, f"Expected 41 references, got {card_count}"
+
+        # 2. Verify all V10 navigation pages open without errors
+        for pg in ["overview", "reverse", "dna", "knowledge", "quality-page", "brands", "campaigns", "projects", "settings", "guide", "studio"]:
+            page.click(f'button[data-page="{pg}"]')
+            assert not page.locator(f"section#{pg}").is_hidden(), f"Page {pg} should be visible"
+
+        # 3. Verify Reverse Design SVG generation
+        page.click('button[data-page="reverse"]')
+        page.click("#v10ReverseGenerate")
+        page.wait_for_selector("#v10ReverseSvg svg", timeout=5000)
+        assert page.locator("#v10ReverseLayers .v10-layer-item").count() >= 5
+
+        # 4. Verify Visual DNA extraction & mixing
+        page.click('button[data-page="dna"]')
+        page.click("#v10DnaExtract")
+        page.click("#v10DnaExtract")
+        page.click("#v10DnaMix")
+        assert "Composition inspirée" in page.locator("#v10DnaMixResult").inner_text()
+
+        # 5. Verify Knowledge Base search
+        page.click('button[data-page="knowledge"]')
+        page.fill("#v10KbSearch", "détourage")
+        assert page.locator("#v10KbList .v10-card").count() >= 1
+
+        # 6. Verify Quality Control & Brand/Campaign Studio
+        page.click('button[data-page="quality-page"]')
+        page.click("#v10QcRun")
+        assert "Score heuristique" in page.locator("#v10QcOutput").inner_text()
+
+        page.click('button[data-page="campaigns"]')
+        page.fill("#v10CampaignTitle", "E2E Campagne")
+        page.check("#v10Campaign5Dev")
+        page.click("#v10CampaignGenerate")
+        assert "#fyp" in page.locator("#v10CampaignOutput").inner_text()
+
+        # 7. Verify Temporary Image Lab: upload PNG -> adaptive fast analysis -> report saved -> temp image released -> reload -> report still present!
+        page.click('button[data-page="studio"]')
+        page.locator(".lab-panel summary").click()
+        # Generate a 200x260 PNG in-browser via canvas and feed to #labImage
+        page.evaluate("""() => {
+            const c = document.createElement('canvas');
+            c.width = 200; c.height = 260;
+            const ctx = c.getContext('2d');
+            ctx.fillStyle = '#161A21'; ctx.fillRect(0, 0, 200, 260);
+            ctx.fillStyle = '#FF7900'; ctx.fillRect(20, 20, 160, 60);
+            c.toBlob((blob) => {
+                const f = new File([blob], 'poster-e2e.png', { type: 'image/png' });
+                const dt = new DataTransfer();
+                dt.items.add(f);
+                const inp = document.getElementById('labImage');
+                inp.files = dt.files;
+                inp.dispatchEvent(new Event('change', { bubbles: true }));
+            }, 'image/png');
+        }""")
+        page.wait_for_selector("#labPreview:not([hidden])", timeout=5000)
+        page.select_option("#labMode", "fast")
+        page.click("#labAnalyze")
+        page.wait_for_selector("#labSavedReports .v10-layer-item", timeout=10000)
+        # Verify temporary image was auto-released after report save while report remains visible!
+        assert page.locator("#labPreview").is_hidden(), "Temp preview should be hidden after release"
+        assert page.locator("#labResults details").count() >= 1, "Report should remain visible after image release"
+
+        # Reload page and verify saved report is still accessible without source image
+        page.reload(wait_until="networkidle")
+        page.wait_for_selector("#startup", state="hidden", timeout=10000)
+        page.locator(".lab-panel summary").click()
+        page.wait_for_selector("#labSavedReports .v10-layer-item", timeout=5000)
+        assert page.locator("#labSavedReports .v10-layer-item").count() >= 1, "Saved report should persist across reload"
+
+        # 8. Verify Dark/Light mode toggle
+        page.click('button[data-page="settings"]')
+        page.select_option("#v10ThemeSelect", "dark")
+        assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark"
+
+        assert not errors, f"Browser errors detected: {errors}"
+        print("E2E_BROWSER_PASS: All 8 end-to-end browser scenarios passed with 0 errors!")
+        browser.close()
+finally:
+    proc.terminate()
+    proc.wait(timeout=5)

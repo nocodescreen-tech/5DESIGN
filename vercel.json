@@ -57,12 +57,16 @@
       "destination": "/api/studio?__studio_path=api/:namespace/:id"
     },
     {
-      "source": "/api/ai/:action(models|benchmark|generate|vision|concepts|compare|review|research|chat|lab|compress)",
+      "source": "/api/ai/:action(models|benchmark|generate|vision|concepts|compare|review|research|chat|lab|compress|orchestrate)",
       "destination": "/api/studio?__studio_path=api/ai/:action"
     },
     {
       "source": "/api/preferences",
       "destination": "/api/studio?__studio_path=api/preferences"
+    },
+    {
+      "source": "/api/v10/storage/templates/:id",
+      "destination": "/api/studio?__studio_path=api/v10/storage/templates/:id"
     },
     {
       "source": "/api/v10/:domain",
