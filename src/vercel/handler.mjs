@@ -1,4 +1,5 @@
-import {models,discover,generateAI,safe,analyzeImage,concepts} from './nvidia.mjs';
+import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,reviewBrief} from './nvidia.mjs';
+import {searchReferences} from './research.mjs';
 import { assets } from './assets.mjs';
 import { DB_ORIGIN,PUBLIC_KEY,authRoute,currentUser,token,hasSession } from './auth.mjs';
 function dbClient(access){
@@ -24,7 +25,7 @@ function allowAI(id,path){const now=Date.now();for(const [k,v] of aiLimits)if(v.
 const ns=new Set(['projects','references','favorites']);
 const headers={'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'};
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8',...extra}});
-async function boundedBody(req){const reader=req.body?.getReader();if(!reader)throw Error('JSON requis');let length=0;const decoder=new TextDecoder();let text='';while(true){const {value,done}=await reader.read();if(done)break;length+=value.byteLength;if(length>128*1024){await reader.cancel();throw Error('Requête trop grande');}text+=decoder.decode(value,{stream:true});}return JSON.parse(text+decoder.decode());}
+async function boundedBody(req,max=128*1024){const reader=req.body?.getReader();if(!reader)throw Error('JSON requis');let length=0;const decoder=new TextDecoder();let text='';while(true){const {value,done}=await reader.read();if(done)break;length+=value.byteLength;if(length>max){await reader.cancel();throw Error('Requête trop grande');}text+=decoder.decode(value,{stream:true});}return JSON.parse(text+decoder.decode());}
 export default { async fetch(req,env){
  const u=new URL(req.url),p=u.pathname;
  if(p.startsWith('/auth/'))return authRoute(req);
@@ -41,7 +42,7 @@ export default { async fetch(req,env){
   if(req.method!=='POST')return json({error:'Méthode non autorisée'},405);
   if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin)return json({error:'Origine interdite'},403);
   if(!req.headers.get('content-type')?.startsWith('application/json'))return json({error:'JSON requis'},415);
-  let body;try{body=await boundedBody(req)}catch{return json({error:'JSON invalide'},400)}
+  let body;try{body=await boundedBody(req,p==='/api/ai/compare'?300*1024:128*1024)}catch{return json({error:'JSON invalide'},400)}
   const allowed=String(process.env.NVIDIA_ALLOWED_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(allowed.length&&!allowed.includes(String(user.email||'').toLowerCase()))return json({error:'Accès IA non autorisé'},403);
   // Limit calls per warm instance; the provider quota remains the global limit.
@@ -52,16 +53,27 @@ export default { async fetch(req,env){
    if(p==='/api/ai/generate'){if(typeof body?.brief!=='string'||body.brief.trim().length<10||body.brief.length>10000)return json({error:'Brief invalide (10 à 10000 caractères)'},400);return json(await generateAI(body.brief,undefined,body.mode))}
    if(p==='/api/ai/vision')return json(await analyzeImage(body?.image));
    if(p==='/api/ai/concepts'){if(typeof body?.brief!=='string'||body.brief.length<10||body.brief.length>10000)return json({error:'Brief invalide'},400);return json(await concepts(body.brief,undefined,body.mode))}
+   if(p==='/api/ai/compare')return json(await compareImages(body?.images));
+   if(p==='/api/ai/review'){if(typeof body?.original!=='string'||typeof body?.command!=='string'||body.original.length>12000||body.command.length>24000)return json({error:'Brief invalide'},400);return json(await reviewBrief(body.original,body.command))}
+   if(p==='/api/ai/research')return json(await searchReferences(body?.query));
    return json({error:'Route inconnue'},404);
-  }catch(e){return json({error:safe(e)},503)}
+  }catch(e){return json({error:/^SEARCH_[A-Z0-9_]+$/.test(e.message)?e.message:safe(e)},503)}
  }
  const db=dbClient(token(req));
  try{
+ if(p==='/api/preferences'){
+ const filter={user_id:'eq.'+user.id,namespace:'eq.projects',id:'eq.__creative_preferences'};
+ if(req.method==='GET'){const rows=await db('design_user_documents',{...filter,select:'body',limit:'1'});return json(rows[0]?.body?.preferences||{})}
+ if(req.method!=='PUT')return json({error:'Méthode non autorisée'},405);
+ if(req.headers.get('origin')!==u.origin||req.headers.get('sec-fetch-site')==='cross-site')return json({error:'Origine interdite'},403);
+ const body=await boundedBody(req,8192);if(typeof body?.notes!=='string'||body.notes.length>2000||!['fast','balanced','expert'].includes(body.mode))return json({error:'Préférences invalides'},400);
+ const preferences={notes:body.notes.trim(),mode:body.mode};await db('design_user_documents',{on_conflict:'user_id,namespace,id'},'POST',{user_id:user.id,namespace:'projects',id:'__creative_preferences',body:{id:'__creative_preferences',preferences},updated_at:new Date().toISOString()});return json(preferences);
+ }
  if(p==='/catalog.json'&&req.method==='GET'){const r=await db('design_catalog',{select:'body',version:'eq.4.1',limit:'1'});return r.length?json(r[0].body):json({error:'Catalogue absent'},503)}
  if(p.startsWith('/api/')){
  const parts=p.split('/'),n=parts[2],id=parts[3];if(!ns.has(n)||parts.length>4)return json({error:'Route inconnue'},404);
- if(req.method==='GET'&&!id){const rows=[];for(let offset=0;;offset+=500){const r=await db('design_user_documents',{select:'body',user_id:'eq.'+user.id,namespace:'eq.'+n,order:'updated_at.desc,id.asc',limit:'500',offset:String(offset)});rows.push(...r);if(r.length<500)break;}return json(rows.map(x=>x.body))}
- if(!id||!/^[A-Za-z0-9_-]{1,100}$/.test(id)||['__proto__','constructor','prototype'].includes(id))return json({error:'Identifiant invalide'},400);
+ if(req.method==='GET'&&!id){const rows=[];for(let offset=0;;offset+=500){const r=await db('design_user_documents',{select:'body',user_id:'eq.'+user.id,namespace:'eq.'+n,order:'updated_at.desc,id.asc',limit:'500',offset:String(offset)});rows.push(...r);if(r.length<500)break;}return json(rows.map(x=>x.body).filter(x=>x.id!=='__creative_preferences'))}
+ if(id==='__creative_preferences'||!id||!/^[A-Za-z0-9_-]{1,100}$/.test(id)||['__proto__','constructor','prototype'].includes(id))return json({error:'Identifiant invalide'},400);
  if(!['PUT','DELETE'].includes(req.method))return json({error:'Méthode non autorisée'},405);
  if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin)return json({error:'Origine interdite'},403);
  if(req.method==='DELETE'){await db('design_user_documents',{user_id:'eq.'+user.id,namespace:'eq.'+n,id:'eq.'+id},'DELETE');return json({ok:true})}
