@@ -1,25 +1,12 @@
 import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,reviewBrief,creativeChat,creativeStream,validateChat,inspectRegion,compressContext} from './nvidia.mjs';
 import {searchReferences} from './research.mjs';
 import { assets } from './assets.mjs';
-import { DB_ORIGIN,PUBLIC_KEY,authRoute,currentUser,token,hasSession } from './auth.mjs';
-function dbClient(access){
- return async (table,params,method='GET',body)=>{
-  const url=new URL('/rest/v1/'+table,DB_ORIGIN);
-  for(const [name,value] of Object.entries(params))url.searchParams.set(name,value);
-  const h=new Headers({apikey:PUBLIC_KEY,Accept:'application/json',Authorization:'Bearer '+access});
-  if(body!==undefined)h.set('Content-Type','application/json');
-  if(method==='POST')h.set('Prefer','resolution=merge-duplicates,return=minimal');
-  if(method==='DELETE')h.set('Prefer','return=minimal');
-  let response;
-  try{response=await fetch(url,{method,headers:h,redirect:'manual',body:body===undefined?undefined:JSON.stringify(body)});}catch{throw Error('SUPABASE_FETCH_FAILED')}
-  if(!response.ok)throw Error('SUPABASE_HTTP_'+response.status);
-  return method==='GET'?await response.json():[];
- };
-}
-function safeDbFailure(error){
- const m=String(error?.message||'').match(/SUPABASE_HTTP_[1-5][0-9]{2}|SUPABASE_FETCH_FAILED|SUPABASE_CATALOG_MISSING/);
- return m?m[0]:'SUPABASE_QUERY_FAILED';
-}
+import { authRoute,currentUser,token,hasSession } from './auth.mjs';
+import { createDbClient, safeDbFailure, listDomainEntities, upsertDomainEntity, deleteDomainEntity } from '../repositories/supabase.mjs';
+import { isValidId, validateReferencePayload, containsBase64Image } from '../validation/validators.mjs';
+
+const dbClient = createDbClient;
+const V10_DOMAINS = new Set(['collections', 'visual_reports', 'visual_dna', 'knowledge', 'conversations', 'context_summaries', 'brands', 'campaigns', 'quality_reviews', 'research_sessions', 'creative_preferences']);
 const aiLimits=new Map();
 function allowAI(id,path){const now=Date.now();for(const [k,v] of aiLimits)if(v.until<=now)aiLimits.delete(k);const k=id+':'+path,v=aiLimits.get(k)||{n:0,until:now+60000};if(v.n>=(path.endsWith('/lab')?6:path.endsWith('/compress')?3:path.endsWith('/chat')?8:path.endsWith('/generate')?3:1)||aiLimits.size>5000)return false;v.n++;aiLimits.set(k,v);return true}
 const ns=new Set(['projects','references','favorites']);
@@ -29,10 +16,10 @@ async function boundedBody(req,max=128*1024){const reader=req.body?.getReader();
 export default { async fetch(req,env){
  const u=new URL(req.url),p=u.pathname;
  if(p.startsWith('/auth/'))return authRoute(req);
- const staticRoutes=['/style.css','/app.mjs','/engine.mjs','/login.css','/login.mjs','/login'];
- if(p==='/health'&&req.method==='GET')return json({ok:true,service:'5design',auth:'supabase',storage:'postgresql'});
+ const publicStaticRoutes=new Set(['/style.css','/app.mjs','/engine.mjs','/login.css','/login.mjs','/login']);
+ if(p==='/health'&&req.method==='GET')return json({ok:true,service:'5design',version:'10.0.0-alpha',auth:'supabase',storage:'postgresql'});
  if((p==='/'||p==='/index.html')&&!hasSession(req))return new Response(null,{status:303,headers:{...headers,Location:'/login'}});
- if(staticRoutes.includes(p)||p==='/'||p==='/index.html'){
+ if(publicStaticRoutes.has(p)||p==='/'||p==='/index.html'||p.startsWith('/modules/')||p.startsWith('/styles/')){
   if(!['GET','HEAD'].includes(req.method))return json({error:'Méthode non autorisée'},405);
   const a=assets[p==='/login'?'/login.html':p==='/'?'/index.html':p];return a?new Response(req.method==='HEAD'?null:a[1],{headers:{...headers,'Content-Type':a[0]}}):json({error:'Fichier absent'},404);
  }
@@ -79,17 +66,31 @@ export default { async fetch(req,env){
  const preferences={notes:body.notes.trim(),mode:body.mode};await db('design_user_documents',{on_conflict:'user_id,namespace,id'},'POST',{user_id:user.id,namespace:'projects',id:'__creative_preferences',body:{id:'__creative_preferences',preferences},updated_at:new Date().toISOString()});return json(preferences);
  }
  if(p==='/catalog.json'&&req.method==='GET'){const r=await db('design_catalog',{select:'body',version:'eq.4.1',limit:'1'});return r.length?json(r[0].body):json({error:'Catalogue absent'},503)}
+ if(p.startsWith('/api/v10/')){
+  const parts=p.split('/'),domain=parts[3],id=parts[4];
+  if(!V10_DOMAINS.has(domain)||parts.length>5)return json({error:'Domaine inconnu'},404);
+  if(req.method==='GET'&&!id)return json(await listDomainEntities(db,user.id,domain));
+  if(!isValidId(id))return json({error:'Identifiant invalide'},400);
+  if(!['PUT','DELETE'].includes(req.method))return json({error:'Méthode non autorisée'},405);
+  if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin)return json({error:'Origine interdite'},403);
+  if(req.method==='DELETE'){await deleteDomainEntity(db,user.id,domain,id);return json({ok:true})}
+  if(!req.headers.get('content-type')?.startsWith('application/json'))return json({error:'JSON requis'},415);
+  let body;try{body=await boundedBody(req,512*1024)}catch{return json({error:'JSON invalide ou trop volumineux'},400)}
+  if(!body||typeof body!=='object'||Array.isArray(body))return json({error:'Objet requis'},400);
+  if(domain==='visual_reports'&&containsBase64Image(body))return json({error:'Les images temporaires ne peuvent pas être enregistrées dans les rapports'},400);
+  return json(await upsertDomainEntity(db,user.id,domain,id,body));
+ }
  if(p.startsWith('/api/')){
  const parts=p.split('/'),n=parts[2],id=parts[3];if(!ns.has(n)||parts.length>4)return json({error:'Route inconnue'},404);
  if(req.method==='GET'&&!id){const rows=[];for(let offset=0;;offset+=500){const r=await db('design_user_documents',{select:'body',user_id:'eq.'+user.id,namespace:'eq.'+n,order:'updated_at.desc,id.asc',limit:'500',offset:String(offset)});rows.push(...r);if(r.length<500)break;}return json(rows.map(x=>x.body).filter(x=>x.id!=='__creative_preferences'))}
- if(id==='__creative_preferences'||!id||!/^[A-Za-z0-9_-]{1,100}$/.test(id)||['__proto__','constructor','prototype'].includes(id))return json({error:'Identifiant invalide'},400);
+ if(!isValidId(id))return json({error:'Identifiant invalide'},400);
  if(!['PUT','DELETE'].includes(req.method))return json({error:'Méthode non autorisée'},405);
  if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin)return json({error:'Origine interdite'},403);
  if(req.method==='DELETE'){await db('design_user_documents',{user_id:'eq.'+user.id,namespace:'eq.'+n,id:'eq.'+id},'DELETE');return json({ok:true})}
  if(!req.headers.get('content-type')?.startsWith('application/json'))return json({error:'JSON requis'},415);
  let body;try{body=await boundedBody(req)}catch{return json({error:'JSON invalide ou trop volumineux'},400)}
  if(!body||typeof body!=='object'||Array.isArray(body))return json({error:'Objet requis'},400);
- if(n==='references'&&(!body.name||!body.cmd||!body.style||!Array.isArray(body.palette)||!body.palette.every(x=>typeof x==='string'&&/^#[0-9a-f]{6}$/i.test(x))||(body.image!=null&&(typeof body.image!=='string'||body.image.length>80000||!/^data:image\/webp;base64,[A-Za-z0-9+/=]+$/.test(body.image)))))return json({error:'Fiche invalide'},400);
+ if(n==='references'&&!validateReferencePayload(body))return json({error:'Fiche invalide'},400);
  const row={...body,id,updatedAt:new Date().toISOString()};await db('design_user_documents',{on_conflict:'user_id,namespace,id'},'POST',{user_id:user.id,namespace:n,id,body:row,updated_at:row.updatedAt});return json(row);
  }
  if(!['GET','HEAD'].includes(req.method))return json({error:'Méthode non autorisée'},405);

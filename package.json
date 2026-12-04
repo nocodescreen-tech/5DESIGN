@@ -5,6 +5,9 @@
   "type": "module",
   "scripts": {
     "start": "node --env-file-if-exists=.env server.mjs",
+    "sync": "node scripts/sync-assets.mjs",
+    "build": "node scripts/build-vercel.mjs",
+    "check": "node --check server.mjs && node --check api/studio.mjs && node --check public/app.mjs && node --check public/engine.mjs",
     "test": "node --test"
   },
   "engines": {

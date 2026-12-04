@@ -63,6 +63,22 @@
     {
       "source": "/api/preferences",
       "destination": "/api/studio?__studio_path=api/preferences"
+    },
+    {
+      "source": "/api/v10/:domain",
+      "destination": "/api/studio?__studio_path=api/v10/:domain"
+    },
+    {
+      "source": "/api/v10/:domain/:id",
+      "destination": "/api/studio?__studio_path=api/v10/:domain/:id"
+    },
+    {
+      "source": "/modules/:path*",
+      "destination": "/api/studio?__studio_path=modules/:path*"
+    },
+    {
+      "source": "/styles/:path*",
+      "destination": "/api/studio?__studio_path=styles/:path*"
     }
   ],
   "functions": {
