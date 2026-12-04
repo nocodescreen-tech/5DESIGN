@@ -1,4 +1,4 @@
-import {models,discover,generateAI,safe} from './nvidia.mjs';
+import {models,discover,generateAI,safe,analyzeImage,concepts} from './nvidia.mjs';
 import { assets } from './assets.mjs';
 import { DB_ORIGIN,PUBLIC_KEY,authRoute,currentUser,token,hasSession } from './auth.mjs';
 function dbClient(access){
@@ -49,7 +49,9 @@ export default { async fetch(req,env){
   try{
    if(p==='/api/ai/models')return json({models:await models()});
    if(p==='/api/ai/benchmark')return json(await discover());
-   if(p==='/api/ai/generate'){if(typeof body?.brief!=='string'||body.brief.trim().length<10||body.brief.length>10000)return json({error:'Brief invalide (10 à 10000 caractères)'},400);return json(await generateAI(body.brief))}
+   if(p==='/api/ai/generate'){if(typeof body?.brief!=='string'||body.brief.trim().length<10||body.brief.length>10000)return json({error:'Brief invalide (10 à 10000 caractères)'},400);return json(await generateAI(body.brief,undefined,body.mode))}
+   if(p==='/api/ai/vision')return json(await analyzeImage(body?.image));
+   if(p==='/api/ai/concepts'){if(typeof body?.brief!=='string'||body.brief.length<10||body.brief.length>10000)return json({error:'Brief invalide'},400);return json(await concepts(body.brief,undefined,body.mode))}
    return json({error:'Route inconnue'},404);
   }catch(e){return json({error:safe(e)},503)}
  }
