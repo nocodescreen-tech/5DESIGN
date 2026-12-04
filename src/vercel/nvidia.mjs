@@ -13,8 +13,8 @@ async function request(path,body,env,timeout=14000){
  try{return await r.json()}catch{throw Error('NVIDIA_INVALID_RESPONSE')}
 }
 export async function models(env){const j=await request('/models',null,env,8000);if(!Array.isArray(j.data))throw Error('NVIDIA_INVALID_CATALOG');return [...new Set(j.data.map(x=>x.id).filter(x=>typeof x==='string'&&/^[a-zA-Z0-9._/-]{1,160}$/.test(x)))].sort()}
-const preferences=['qwen/qwen3.5-122b-a10b','deepseek-ai/deepseek-v4-flash','moonshotai/kimi-k2-instruct','meta/llama-3.3-70b-instruct','nvidia/nemotron-3-nano-30b-a3b','meta/llama-3.1-8b-instruct','mistralai/mistral-small-24b-instruct'];
-export function candidates(ids){return [...new Set([...preferences.filter(x=>ids.includes(x)),...ids.filter(x=>/instruct|chat|nemotron.*(?:nano|super)|qwen3|kimi|deepseek.*flash/i.test(x)&&!/embed|rerank|guard|safety|vision|vl-|audio|speech|reward|parse|math/i.test(x))])].slice(0,6)}
+const preferences=['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning','google/gemma-3-12b-it','google/gemma-3-4b-it','minimaxai/minimax-m3.1-flash','z-ai/glm-5.3-flash','nvidia/nemotron-3.5-lightning-30b-a3b','nvidia/nemotron-3.5-bolt-e4b','mistralai/mistral-large-4-1t-a52b','moonshotai/kimi-k3.1-pro','stepfun-ai/step-5-preview','qwen/qwen3.5-122b-a10b','deepseek-ai/deepseek-v4-flash','moonshotai/kimi-k2-instruct','meta/llama-3.3-70b-instruct','meta/llama-3.1-8b-instruct'];
+export function candidates(ids){return [...new Set([...preferences.filter(x=>ids.includes(x)),...ids.filter(x=>/instruct|chat|nemotron.*(?:nano|super)|qwen3|kimi|deepseek.*flash/i.test(x)&&!/embed|rerank|guard|safety|vision|vl-|audio|speech|reward|parse|math|translate|detector|pii/i.test(x))])].slice(0,6)}
 const schema=['concept','composition','typography','lighting','effects','photo','copy','constraints'];
 export function parse(text){
  if(typeof text!=='string'||text.length>24000)throw Error('NVIDIA_INVALID_BRIEF');
