@@ -55,6 +55,15 @@
     {
       "source": "/api/:namespace(projects|references|favorites)/:id",
       "destination": "/api/studio?__studio_path=api/:namespace/:id"
+    },
+    {
+      "source": "/api/ai/:action(models|benchmark|generate)",
+      "destination": "/api/studio?__studio_path=api/ai/:action"
     }
-  ]
+  ],
+  "functions": {
+    "api/studio.mjs": {
+      "maxDuration": 60
+    }
+  }
 }

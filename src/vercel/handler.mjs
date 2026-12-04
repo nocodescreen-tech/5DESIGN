@@ -1,3 +1,4 @@
+import {models,discover,generateAI,safe} from './nvidia.mjs';
 import { assets } from './assets.mjs';
 import { DB_ORIGIN,PUBLIC_KEY,authRoute,currentUser,token,hasSession } from './auth.mjs';
 function dbClient(access){
@@ -18,6 +19,8 @@ function safeDbFailure(error){
  const m=String(error?.message||'').match(/SUPABASE_HTTP_[1-5][0-9]{2}|SUPABASE_FETCH_FAILED|SUPABASE_CATALOG_MISSING/);
  return m?m[0]:'SUPABASE_QUERY_FAILED';
 }
+const aiLimits=new Map();
+function allowAI(id,path){const now=Date.now();for(const [k,v] of aiLimits)if(v.until<=now)aiLimits.delete(k);const k=id+':'+path,v=aiLimits.get(k)||{n:0,until:now+60000};if(v.n>=(path.endsWith('/generate')?3:1)||aiLimits.size>5000)return false;v.n++;aiLimits.set(k,v);return true}
 const ns=new Set(['projects','references','favorites']);
 const headers={'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'};
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8',...extra}});
@@ -34,6 +37,22 @@ export default { async fetch(req,env){
  }
  const user=await currentUser(req);
  if(!user)return json({error:'Session expirée'},401);
+ if(p.startsWith('/api/ai/')){
+  if(req.method!=='POST')return json({error:'Méthode non autorisée'},405);
+  if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin)return json({error:'Origine interdite'},403);
+  if(!req.headers.get('content-type')?.startsWith('application/json'))return json({error:'JSON requis'},415);
+  let body;try{body=await boundedBody(req)}catch{return json({error:'JSON invalide'},400)}
+  const allowed=String(process.env.NVIDIA_ALLOWED_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
+  if(allowed.length&&!allowed.includes(String(user.email||'').toLowerCase()))return json({error:'Accès IA non autorisé'},403);
+  // Limit calls per warm instance; the provider quota remains the global limit.
+  if(!allowAI(user.id,p))return json({error:'Limite temporaire de requêtes IA'},429);
+  try{
+   if(p==='/api/ai/models')return json({models:await models()});
+   if(p==='/api/ai/benchmark')return json(await discover());
+   if(p==='/api/ai/generate'){if(typeof body?.brief!=='string'||body.brief.trim().length<10||body.brief.length>10000)return json({error:'Brief invalide (10 à 10000 caractères)'},400);return json(await generateAI(body.brief))}
+   return json({error:'Route inconnue'},404);
+  }catch(e){return json({error:safe(e)},503)}
+ }
  const db=dbClient(token(req));
  try{
  if(p==='/catalog.json'&&req.method==='GET'){const r=await db('design_catalog',{select:'body',version:'eq.4.1',limit:'1'});return r.length?json(r[0].body):json({error:'Catalogue absent'},503)}
