@@ -1,0 +1,130 @@
+/* 5DESIGN V10 — Design System Extensions (Dark/Light, V10 Workspaces, Accessibility) */
+:root {
+  --v10-bg: #f6f7f9;
+  --v10-surface: #ffffff;
+  --v10-surface-2: #f8fafc;
+  --v10-ink: #161a21;
+  --v10-muted: #69717e;
+  --v10-border: #e4e7ec;
+  --v10-accent: #e65b20;
+  --v10-accent-soft: #fff0e9;
+}
+
+[data-theme="dark"] {
+  --v10-bg: #0f1217;
+  --v10-surface: #171b23;
+  --v10-surface-2: #1e2430;
+  --v10-ink: #eef1f6;
+  --v10-muted: #9aa3b2;
+  --v10-border: #2a3140;
+  --v10-accent: #ff7738;
+  --v10-accent-soft: #2c1c15;
+  color: var(--v10-ink);
+  background: var(--v10-bg);
+}
+
+[data-theme="dark"] body { background: var(--v10-bg); color: var(--v10-ink); }
+[data-theme="dark"] aside,
+[data-theme="dark"] .panel,
+[data-theme="dark"] .summary > div,
+[data-theme="dark"] .toolbar,
+[data-theme="dark"] .ref-card,
+[data-theme="dark"] .secondary,
+[data-theme="dark"] .file-button,
+[data-theme="dark"] .version-pill,
+[data-theme="dark"] .effect-group,
+[data-theme="dark"] .review-row,
+[data-theme="dark"] .research-item,
+[data-theme="dark"] .concept-card,
+[data-theme="dark"] dialog {
+  background: var(--v10-surface);
+  border-color: var(--v10-border);
+  color: var(--v10-ink);
+}
+[data-theme="dark"] input:not([type="checkbox"]),
+[data-theme="dark"] select,
+[data-theme="dark"] textarea {
+  background: var(--v10-surface-2);
+  border-color: var(--v10-border);
+  color: var(--v10-ink);
+}
+[data-theme="dark"] nav button { color: var(--v10-muted); }
+[data-theme="dark"] nav button:hover { background: var(--v10-surface-2); color: var(--v10-ink); }
+[data-theme="dark"] nav button.active { background: var(--v10-accent-soft); color: var(--v10-accent); }
+[data-theme="dark"] .ai-panel,
+[data-theme="dark"] .live-advice,
+[data-theme="dark"] .visual-policy,
+[data-theme="dark"] .quick-start {
+  background: var(--v10-surface-2);
+  border-color: var(--v10-border);
+}
+[data-theme="dark"] .chat-bubble { background: var(--v10-surface-2); border-color: var(--v10-border); }
+[data-theme="dark"] .chat-bubble.user { background: var(--v10-accent-soft); }
+
+.nav-section {
+  font-size: 9px;
+  letter-spacing: 1.4px;
+  font-weight: 750;
+  color: var(--v10-muted);
+  margin: 16px 12px 6px;
+  text-transform: uppercase;
+}
+aside nav { gap: 3px; overflow-y: auto; max-height: calc(100vh - 250px); scrollbar-width: thin; }
+aside nav button { padding: 9px 11px; font-size: 12px; }
+
+.v10-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.v10-card {
+  background: var(--v10-surface);
+  border: 1px solid var(--v10-border);
+  border-radius: 13px;
+  padding: 18px;
+  box-shadow: var(--shadow);
+}
+
+.v10-badge {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 750;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--v10-accent-soft);
+  color: var(--v10-accent);
+}
+
+.v10-svg-preview {
+  width: 100%;
+  max-height: 460px;
+  border: 1px solid var(--v10-border);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--v10-surface-2);
+  display: grid;
+  place-items: center;
+}
+.v10-svg-preview svg { max-width: 100%; max-height: 440px; height: auto; }
+
+.v10-layer-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.v10-layer-item {
+  border: 1px solid var(--v10-border);
+  border-radius: 9px;
+  padding: 10px 12px;
+  background: var(--v10-surface-2);
+  font-size: 12px;
+}
+.v10-layer-item strong { display: block; margin-bottom: 4px; }
+
+@media (max-width: 650px) {
+  aside nav { max-height: none; overflow-x: auto; flex-wrap: nowrap; }
+  aside nav button { flex: 0 0 auto; padding: 7px 10px; }
+  .nav-section { display: none; }
+}

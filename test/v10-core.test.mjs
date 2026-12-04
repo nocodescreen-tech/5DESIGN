@@ -72,3 +72,13 @@ test('LOT 01: /api/v10/visual_reports rejects embedded base64 images', async () 
     globalThis.fetch = oldFetch;
   }
 });
+
+test('LOT 10: V10 modular assets (/styles/v10.css and /modules/v10-ui.mjs) are served', async () => {
+  const cssRes = await worker.fetch(new Request('https://5design.vercel.app/styles/v10.css'), {});
+  assert.equal(cssRes.status, 200);
+  assert.match(cssRes.headers.get('content-type'), /text\/css/);
+
+  const jsRes = await worker.fetch(new Request('https://5design.vercel.app/modules/v10-ui.mjs'), {});
+  assert.equal(jsRes.status, 200);
+  assert.match(jsRes.headers.get('content-type'), /javascript/);
+});
