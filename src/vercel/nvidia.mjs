@@ -13,6 +13,7 @@ async function request(path,body,env,timeout=14000){
  try{return await r.json()}catch{throw Error('NVIDIA_INVALID_RESPONSE')}
 }
 export async function models(env){const j=await request('/models',null,env,8000);if(!Array.isArray(j.data))throw Error('NVIDIA_INVALID_CATALOG');return [...new Set(j.data.map(x=>x.id).filter(x=>typeof x==='string'&&/^[a-zA-Z0-9._/-]{1,160}$/.test(x)))].sort()}
+export const VERIFIED_PRIMARY='nvidia/nemotron-3-nano-omni-30b-a3b-reasoning';
 const preferences=['nvidia/nemotron-3-nano-omni-30b-a3b-reasoning','google/gemma-3-12b-it','google/gemma-3-4b-it','minimaxai/minimax-m3.1-flash','z-ai/glm-5.3-flash','nvidia/nemotron-3.5-lightning-30b-a3b','nvidia/nemotron-3.5-bolt-e4b','mistralai/mistral-large-4-1t-a52b','moonshotai/kimi-k3.1-pro','stepfun-ai/step-5-preview','qwen/qwen3.5-122b-a10b','deepseek-ai/deepseek-v4-flash','moonshotai/kimi-k2-instruct','meta/llama-3.3-70b-instruct','meta/llama-3.1-8b-instruct'];
 export function candidates(ids){return [...new Set([...preferences.filter(x=>ids.includes(x)),...ids.filter(x=>/instruct|chat|nemotron.*(?:nano|super)|qwen3|kimi|deepseek.*flash/i.test(x)&&!/embed|rerank|guard|safety|vision|vl-|audio|speech|reward|parse|math|translate|detector|pii/i.test(x))])].slice(0,6)}
 const schema=['concept','composition','typography','lighting','effects','photo','copy','constraints'];
@@ -26,11 +27,11 @@ const system='Tu es directeur artistique senior Photoshop. Réponds uniquement a
 async function complete(model,brief,env,timeout=14000){const j=await request('/chat/completions',{model,messages:[{role:'system',content:system},{role:'user',content:brief}],max_tokens:1700,temperature:0.4,stream:false},env,timeout);return parse(j.choices?.[0]?.message?.content)}
 const probe='Créer une affiche Bon week-end en français, fond clair, texte exact « Bon week-end » puis « Respirez et profitez. ». Photo sharp, typographie droite, pas de prix, lieu, lien ou contact. Décrire une composition originale et les effets par plans.';
 export async function benchmark(env){
- const ids=await models(env),selected=candidates(ids);
- const results=await Promise.all(selected.map(async model=>{const t=Date.now();try{const p=await complete(model,probe,env,16000);const valid=/bon week.end/i.test(p.copy)&&/respirez/i.test(p.copy)&&!/https?:|www\.|\+243|\b\d+\s*(?:FC|USD|\$)/i.test(p.copy);return {model,ok:valid,ms:Date.now()-t,status:valid?'valid':'instruction_failed'}}catch(e){return {model,ok:false,ms:Date.now()-t,status:safe(e)}}}));
- const passing=results.filter(x=>x.ok).sort((a,b)=>a.ms-b.ms);return {models:ids,results,primary:passing[0]?.model||null,fallback:passing[1]?.model||null};
+ const ids=await models(env),selected=[VERIFIED_PRIMARY,'nvidia/nemotron-3.5-bolt-e4b','mistralai/mistral-large-4-1t-a52b','stepfun-ai/step-5-preview','thinkingmachines/inkling-2-small','nvidia/nemotron-3-ultra-550b-a55b'].filter(x=>ids.includes(x));if(!selected.length)selected.push(...candidates(ids));
+ const results=await Promise.all(selected.map(async model=>{const t=Date.now();try{const p=await complete(model,probe,env,26000);const valid=/bon week.end/i.test(p.copy)&&/respirez/i.test(p.copy)&&!/https?:|www\.|\+243|\b\d+\s*(?:FC|USD|\$)/i.test(p.copy);return {model,ok:valid,ms:Date.now()-t,status:valid?'valid':'instruction_failed'}}catch(e){return {model,ok:false,ms:Date.now()-t,status:safe(e)}}}));
+ const passing=results.filter(x=>x.ok).sort((a,b)=>(a.model===VERIFIED_PRIMARY?-1:b.model===VERIFIED_PRIMARY?1:a.ms-b.ms));return {models:ids,results,primary:passing[0]?.model||null,fallback:passing[1]?.model||null};
 }
 export function safe(e){return /^NVIDIA_[A-Z0-9_]+$/.test(e?.message||'')?e.message:'NVIDIA_ERROR'}
 let cached=null,expires=0,pending=null;
 export async function discover(env){if(cached&&Date.now()<expires)return cached;if(!pending)pending=benchmark(env).then(x=>{cached=x;expires=Date.now()+300000;return x}).finally(()=>pending=null);return pending}
-export async function generateAI(brief,env){const d=await discover(env);for(const model of [d.primary,d.fallback].filter(Boolean)){try{return {model,brief:await complete(model,brief,env)}}catch(e){if(/NVIDIA_HTTP_(401|403)/.test(safe(e)))throw e}}throw Error('NVIDIA_NO_VALID_MODEL')}
+export async function generateAI(brief,env){const d=cached&&Date.now()<expires?cached:null;const primary=d?.primary||VERIFIED_PRIMARY;const fallback=d?.fallback||null;let error;for(const model of [...new Set([primary,fallback].filter(Boolean))]){try{return {model,brief:await complete(model,brief,env,24000)}}catch(e){error=e;if(/NVIDIA_HTTP_(401|403)/.test(safe(e)))throw e}}throw error||Error('NVIDIA_NO_VALID_MODEL')}
