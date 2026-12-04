@@ -1,4 +1,4 @@
-import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,reviewBrief} from './nvidia.mjs';
+import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,reviewBrief,creativeChat,creativeStream,validateChat} from './nvidia.mjs';
 import {searchReferences} from './research.mjs';
 import { assets } from './assets.mjs';
 import { DB_ORIGIN,PUBLIC_KEY,authRoute,currentUser,token,hasSession } from './auth.mjs';
@@ -21,7 +21,7 @@ function safeDbFailure(error){
  return m?m[0]:'SUPABASE_QUERY_FAILED';
 }
 const aiLimits=new Map();
-function allowAI(id,path){const now=Date.now();for(const [k,v] of aiLimits)if(v.until<=now)aiLimits.delete(k);const k=id+':'+path,v=aiLimits.get(k)||{n:0,until:now+60000};if(v.n>=(path.endsWith('/generate')?3:1)||aiLimits.size>5000)return false;v.n++;aiLimits.set(k,v);return true}
+function allowAI(id,path){const now=Date.now();for(const [k,v] of aiLimits)if(v.until<=now)aiLimits.delete(k);const k=id+':'+path,v=aiLimits.get(k)||{n:0,until:now+60000};if(v.n>=(path.endsWith('/chat')?8:path.endsWith('/generate')?3:1)||aiLimits.size>5000)return false;v.n++;aiLimits.set(k,v);return true}
 const ns=new Set(['projects','references','favorites']);
 const headers={'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'};
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8',...extra}});
@@ -56,6 +56,13 @@ export default { async fetch(req,env){
    if(p==='/api/ai/compare')return json(await compareImages(body?.images));
    if(p==='/api/ai/review'){if(typeof body?.original!=='string'||typeof body?.command!=='string'||body.original.length>12000||body.command.length>24000)return json({error:'Brief invalide'},400);return json(await reviewBrief(body.original,body.command))}
    if(p==='/api/ai/research')return json(await searchReferences(body?.query));
+   if(p==='/api/ai/chat'){
+    validateChat(body);
+    let refs=[],researchStatus='not_requested';
+    if(body.research===true){try{const q=String(body.query||body.messages.at(-1).content).slice(0,240);const result=await searchReferences(q);refs=result.results;researchStatus=result.status}catch{researchStatus='failed'}}
+    if(body.stream===true){const stream=await creativeStream(body,refs,undefined,req.signal);return new Response(stream,{headers:{...headers,'Content-Type':'application/x-ndjson; charset=utf-8','X-Research-Status':researchStatus,'X-Accel-Buffering':'no'}})}
+    return json({...await creativeChat(body,refs),researchStatus});
+   }
    return json({error:'Route inconnue'},404);
   }catch(e){return json({error:/^SEARCH_[A-Z0-9_]+$/.test(e.message)?e.message:safe(e)},503)}
  }
