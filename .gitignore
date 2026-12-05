@@ -5,3 +5,4 @@ node_modules/
 .data/
 public/references/*
 !public/references/.gitkeep
+5DESIGN_41_References_V8.json
