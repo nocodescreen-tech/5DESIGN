@@ -93,7 +93,7 @@ try:
 
         # 7. Verify Temporary Image Lab: upload PNG -> adaptive fast analysis -> report saved -> temp image released -> reload -> report still present!
         page.click('button[data-page="studio"]')
-        page.locator(".lab-panel summary").click()
+        page.get_by_text("Laboratoire d’analyse visuelle", exact=True).click()
         # Generate a 200x260 PNG in-browser via canvas and feed to #labImage
         page.evaluate("""() => {
             const c = document.createElement('canvas');
@@ -121,7 +121,7 @@ try:
         # Reload page and verify saved report is still accessible without source image
         page.reload(wait_until="networkidle")
         page.wait_for_selector("#startup", state="hidden", timeout=10000)
-        page.locator(".lab-panel summary").click()
+        page.get_by_text("Laboratoire d’analyse visuelle", exact=True).click()
         page.wait_for_selector("#labSavedReports .v10-layer-item", timeout=5000)
         assert page.locator("#labSavedReports .v10-layer-item").count() >= 1, "Saved report should persist across reload"
 
@@ -183,6 +183,13 @@ try:
         page.get_by_role("button", name="Appliquer les retours", exact=True).click()
         assert 'Retours de composition obligatoires' in page.locator("#output").inner_text()
         assert '"Bon week-end"' in page.locator("#output").inner_text()
+
+        # A reviewed plan may repair an existing report without reuploading or changing exact text.
+        page.get_by_text("Corriger les observations du Lab", exact=True).click()
+        page.get_by_label("Plan de référence vérifié (JSON)").fill('{"version":1,"elements":[{"id":"heading","role":"headline","box":{"x":0.1,"y":0.07,"width":0.78,"height":0.18},"order":25,"confidence":"high","lines":["Bon","week-end"]}],"occlusions":[]}')
+        page.get_by_role("button", name="Appliquer le plan vérifié").click()
+        page.get_by_text("Plan vérifié appliqué au brouillon", exact=False).wait_for(timeout=5000)
+        assert "Bon week-end" in page.locator("#output").inner_text()
 
         # 10. Verify Mobile Viewport (390x844) layout, no horizontal overflow, navigation works
         page.set_viewport_size({"width": 390, "height": 844})
