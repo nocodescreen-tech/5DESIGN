@@ -12,7 +12,8 @@ export function createDbClient(accessToken) {
       Authorization: 'Bearer ' + accessToken,
     });
     if (body !== undefined) headers.set('Content-Type', 'application/json');
-    if (method === 'POST') headers.set('Prefer', 'resolution=merge-duplicates,return=minimal');
+    const isRpc = table.startsWith('rpc/');
+    if (method === 'POST' && !isRpc) headers.set('Prefer', 'resolution=merge-duplicates,return=minimal');
     if (method === 'DELETE') headers.set('Prefer', 'return=minimal');
 
     let response;
@@ -27,7 +28,7 @@ export function createDbClient(accessToken) {
       throw Error('SUPABASE_FETCH_FAILED');
     }
     if (!response.ok) throw Error('SUPABASE_HTTP_' + response.status);
-    return method === 'GET' ? await response.json() : [];
+    return (method === 'GET' || isRpc) ? await response.json() : [];
   };
 }
 
@@ -146,32 +147,16 @@ export async function downloadTemplateBinary(accessToken, userId, templateId) {
   };
 }
 
-export async function checkDistributedRateLimit(db, userId, routeKey, maxPerMinute = 6) {
-  const now = new Date();
-  now.setUTCSeconds(0, 0);
-  const windowStart = now.toISOString();
+export async function checkDistributedRateLimit(db, _userId, routeKey, maxPerMinute = 6) {
   try {
-    const rows = await db('v10_rate_limits', {
-      select: 'request_count',
-      user_id: 'eq.' + userId,
-      route_key: 'eq.' + routeKey,
-      window_start: 'eq.' + windowStart,
-      limit: '1',
+    const allowed = await db('rpc/consume_ai_rate_limit', {}, 'POST', {
+      p_route_key: routeKey,
+      p_max_per_minute: maxPerMinute,
     });
-    const current = rows[0]?.request_count || 0;
-    if (current >= maxPerMinute) {
-      return { allowed: false, distributed: true, remaining: 0 };
-    }
-    await db('v10_rate_limits', { on_conflict: 'user_id,route_key,window_start' }, 'POST', {
-      user_id: userId,
-      route_key: routeKey,
-      window_start: windowStart,
-      request_count: current + 1,
-    });
-    return { allowed: true, distributed: true, remaining: Math.max(0, maxPerMinute - (current + 1)) };
+    return { allowed: allowed === true, distributed: true };
   } catch (e) {
     if (/SUPABASE_HTTP_404/.test(String(e.message))) {
-      return { allowed: true, distributed: false, remaining: maxPerMinute };
+      return { allowed: true, distributed: false };
     }
     throw e;
   }

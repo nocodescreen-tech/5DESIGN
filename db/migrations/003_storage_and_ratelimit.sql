@@ -1,4 +1,4 @@
--- 5DESIGN V10 Migration 003: Private Storage Bucket & Distributed Rate Limiting
+-- 5DESIGN V10 Migration 003: Private Storage Bucket & Atomic Distributed Rate Limiting
 -- Non-destructive & reversible
 
 -- 1. Private Supabase Storage bucket for permanent Template Vault images
@@ -25,7 +25,7 @@ DO $$ BEGIN
   END IF;
 END $$;
 
--- 2. Distributed rate limiting table for AI endpoints across serverless instances
+-- 2. Atomic distributed rate limiting table (NO direct user write/delete access)
 CREATE TABLE IF NOT EXISTS public.v10_rate_limits (
   user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
   route_key text NOT NULL,
@@ -36,11 +36,35 @@ CREATE TABLE IF NOT EXISTS public.v10_rate_limits (
 
 ALTER TABLE public.v10_rate_limits ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.v10_rate_limits FROM PUBLIC, anon, authenticated;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.v10_rate_limits TO authenticated;
 
-DO $$ BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_policies WHERE tablename = 'v10_rate_limits' AND policyname = 'v10_rate_limits_user') THEN
-    CREATE POLICY v10_rate_limits_user ON public.v10_rate_limits FOR ALL TO authenticated
-      USING ((select auth.uid()) = user_id) WITH CHECK ((select auth.uid()) = user_id);
+-- Atomic SECURITY DEFINER RPC: users cannot reset or tamper with their own counters
+CREATE OR REPLACE FUNCTION public.consume_ai_rate_limit(
+  p_route_key text,
+  p_max_per_minute integer
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_window timestamptz := date_trunc('minute', now());
+  v_count integer;
+BEGIN
+  IF v_uid IS NULL THEN
+    RETURN false;
   END IF;
-END $$;
+
+  INSERT INTO public.v10_rate_limits (user_id, route_key, window_start, request_count)
+  VALUES (v_uid, p_route_key, v_window, 1)
+  ON CONFLICT (user_id, route_key, window_start)
+  DO UPDATE SET request_count = public.v10_rate_limits.request_count + 1
+  RETURNING request_count INTO v_count;
+
+  RETURN v_count <= p_max_per_minute;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.consume_ai_rate_limit(text, integer) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.consume_ai_rate_limit(text, integer) TO authenticated;

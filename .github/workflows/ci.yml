@@ -9,4 +9,17 @@ jobs:
         with:
           node-version: '22'
       - run: npm test
-      - run: node --check server.mjs && node --check public/app.mjs
+      - run: npm run check
+      - run: npm run build
+  e2e-browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install playwright && playwright install chromium
+      - run: python test/e2e_browser.py

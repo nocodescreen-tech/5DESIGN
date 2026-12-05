@@ -107,10 +107,26 @@ export async function executeOrchestration(intent, context = {}, mode = 'balance
     trace.push({ agentId: director.id, model: director.assignedModel, status: 'failed', ms: Date.now() - tDir, error: String(e?.message || e) });
   }
 
-  // Phase 3: Contradiction & Quality check
+  // Phase 3: Real Quality Inspector execution & contradiction detection
   const contradictions = [];
   if (okSpecialists.length < parallelAgents.length) {
     contradictions.push(`${parallelAgents.length - okSpecialists.length} agent(s) spécialisé(s) en échec ; synthèse partielle.`);
+  }
+
+  const inspector = LOGICAL_AGENTS.find((a) => a.id === 'quality_inspector');
+  let qualityReport = null;
+  const tInsp = Date.now();
+  try {
+    qualityReport = await runAgentFn({
+      agent: { ...inspector, assignedModel: selectModelForAgent('quality_inspector', mode) },
+      prompt: `[Contrôle Quality Inspector] Vérifie la cohérence, détecte d'éventuelles contradictions entre ces sorties spécialistes et la synthèse, et signale tout fait non vérifié. Spécialistes: ${JSON.stringify(okSpecialists.map((s) => ({ agent: s.agentId, output: s.output }))).slice(0, 3500)} | Synthèse: ${String(synthesis).slice(0, 2500)}`,
+    });
+    trace.push({ agentId: inspector.id, model: selectModelForAgent('quality_inspector', mode), status: 'ok', ms: Date.now() - tInsp, output: qualityReport });
+    if (/contradiction|incohérence|conflit/i.test(String(qualityReport))) {
+      contradictions.push(`Quality Inspector : ${String(qualityReport).slice(0, 300)}`);
+    }
+  } catch (e) {
+    trace.push({ agentId: inspector.id, model: selectModelForAgent('quality_inspector', mode), status: 'failed', ms: Date.now() - tInsp, error: String(e?.message || e) });
   }
 
   return {
@@ -119,6 +135,7 @@ export async function executeOrchestration(intent, context = {}, mode = 'balance
     retrievedKnowledge: plan.retrievedKnowledge,
     trace,
     synthesis,
+    qualityReport,
     contradictions,
     completedAgents: trace.filter((t) => t.status === 'ok').length,
     totalAgents: trace.length,

@@ -83,20 +83,22 @@ test('LOT 10: V10 modular assets (/styles/v10.css and /modules/v10-ui.mjs) are s
   assert.match(jsRes.headers.get('content-type'), /javascript/);
 });
 
-test('AUDIT: Real orchestrator executes parallel specialists + sequential director', async () => {
+test('AUDIT: Real orchestrator executes parallel specialists + sequential director + quality inspector', async () => {
   const { executeOrchestration } = await import('../src/services/orchestrator.mjs');
   const calls = [];
   const res = await executeOrchestration('reverse_design', { query: 'calques masque photoshop' }, 'balanced', async ({ agent }) => {
     calls.push(agent.id);
     return `Output from ${agent.id}`;
   });
-  assert.ok(res.completedAgents >= 3);
-  assert.equal(calls.at(-1), 'creative_director');
+  assert.ok(res.completedAgents >= 4);
+  assert.equal(calls.at(-2), 'creative_director');
+  assert.equal(calls.at(-1), 'quality_inspector');
   assert.match(res.synthesis, /creative_director/);
+  assert.match(res.qualityReport, /quality_inspector/);
   assert.equal(res.contradictions.length, 0);
 });
 
-test('AUDIT: Supabase Storage template upload & distributed rate limit', async () => {
+test('AUDIT: Supabase Storage template upload & atomic distributed rate limit RPC', async () => {
   const oldFetch = globalThis.fetch;
   globalThis.fetch = async (input, init) => {
     const u = String(input);
@@ -107,8 +109,9 @@ test('AUDIT: Supabase Storage template upload & distributed rate limit', async (
       assert.equal(init.method, 'POST');
       return new Response(JSON.stringify({ Key: '5design-templates/u/NIGHTCLUB-001.webp' }), { status: 200 });
     }
-    if (u.includes('v10_rate_limits') && (!init?.method || init.method === 'GET')) {
-      return new Response(JSON.stringify([{ request_count: 99 }]), { status: 200 });
+    if (u.includes('/rest/v1/rpc/consume_ai_rate_limit')) {
+      assert.equal(init.method, 'POST');
+      return new Response('false', { status: 200 });
     }
     return new Response(JSON.stringify([]), { status: 200 });
   };

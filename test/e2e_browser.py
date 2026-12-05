@@ -102,7 +102,7 @@ try:
         page.click("#labAnalyze")
         page.wait_for_selector("#labSavedReports .v10-layer-item", timeout=10000)
         # Verify temporary image was auto-released after report save while report remains visible!
-        assert page.locator("#labPreview").is_hidden(), "Temp preview should be hidden after release"
+        page.wait_for_selector("#labPreview", state="hidden", timeout=5000)
         assert page.locator("#labResults details").count() >= 1, "Report should remain visible after image release"
 
         # Reload page and verify saved report is still accessible without source image
@@ -117,8 +117,16 @@ try:
         page.select_option("#v10ThemeSelect", "dark")
         assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark"
 
+        # 9. Verify Mobile Viewport (390x844) layout, no horizontal overflow, navigation works
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.click('button[data-page="studio"]')
+        overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 2")
+        assert not overflow, "Mobile layout should not overflow horizontally"
+        page.click('button[data-page="library"]')
+        assert not page.locator("section#library").is_hidden(), "Mobile library navigation failed"
+
         assert not errors, f"Browser errors detected: {errors}"
-        print("E2E_BROWSER_PASS: All 8 end-to-end browser scenarios passed with 0 errors!")
+        print("E2E_BROWSER_PASS: All 9 desktop + mobile end-to-end browser scenarios passed with 0 errors!")
         browser.close()
 finally:
     proc.terminate()

@@ -37,6 +37,9 @@ globalThis.fetch = async (input, init = {}) => {
     }
     return new Response(JSON.stringify(items), { status: 200 });
   }
+  if (url.includes('/rest/v1/rpc/consume_ai_rate_limit')) {
+    return new Response('true', { status: 200 });
+  }
   if (url.includes('/rest/v1/v10_rate_limits')) {
     return new Response(JSON.stringify([]), { status: 200 });
   }

@@ -7,15 +7,15 @@ Branche de production : `main`
 
 | Lot | Nom | Statut | Objectif principal |
 |-----|-----|--------|--------------------|
-| LOT 01 | Audit & Stabilisation | IN_PROGRESS | Audit complet, documentation, séparation domaines, sync assets, tests de base |
-| LOT 02 | Template Vault | TODO | Bibliothèque permanente, stockage privé, 41 références, recherche avancée, favoris, collections |
-| LOT 03 | Temporary Image Lab | TODO | Upload temporaire, validation binaire, cycle de vie strict, sauvegarde rapport, libération source |
-| LOT 04 | Visual Intelligence Engine | TODO | Mesures locales (canvas/pixels), régions adaptatives, inventaire, typographie, photo, effets, émotions, couverture |
-| LOT 05 | Reverse Design & Visual DNA | TODO | Arbre de calques estimés, aperçu schématique interactif, recettes Photoshop/Illustrator, Visual DNA & mixage |
-| LOT 06 | Knowledge Engine | TODO | Base de connaissances structurée (9 domaines + 5DEV), statuts de preuve, récupération contextuelle ciblée |
-| LOT 07 | AI Core & Orchestration | TODO | 15 rôles logiques, routage vérifié NVIDIA, Copilot streaming contextuel, suggestions dédupliquées |
-| LOT 08 | Memory Engine | TODO | 5 couches mémoire, budget contextuel, compression non destructive avec points de restauration |
-| LOT 09 | Creative Tools | TODO | Exa Research Studio, Command Generator Pro, Visual Emotion Engine, Quality Control & comparaison |
-| LOT 10 | UI/UX Refonte | TODO | Design system V10 (Orange/Noir/Blanc), 14 vues, navigation desktop/mobile, dark/light, accessibilité |
-| LOT 11 | Brand & Campaign Studio | TODO | Identités visuelles, chartes exportables, campagnes multi-formats (9:16..A3), workflow 5DEV |
-| LOT 12 | Validation Finale | TODO | Tests unitaires/intégration/E2E, audit sécurité, build, preview, documentation finale |
+| LOT 01 | Audit & Stabilisation | VERIFIED | Audit complet, documentation, séparation domaines, sync assets, tâches reprenables |
+| LOT 02 | Template Vault | IMPLEMENTED | Bibliothèque permanente, 41 fiches enrichies, Supabase Storage privé prêt (binaires privés absents du repo -> import permanent requis) |
+| LOT 03 | Temporary Image Lab | VERIFIED | Upload temporaire, magic bytes PNG/JPEG/WebP, sauvegarde rapport, libération source indépendante |
+| LOT 04 | Visual Intelligence Engine | VERIFIED | Mesures locales RGBA, régions adaptatives (`fast`/`detailed`/`expert`), couverture honnête, reprise |
+| LOT 05 | Reverse Design & Visual DNA | VERIFIED | Arbre de calques estimés, aperçu SVG schématique, export Markdown, Visual DNA & mixage |
+| LOT 06 | Knowledge Engine | VERIFIED | Base de connaissances structurée (10 domaines + 5DEV), statuts de preuve, injection auto dans Copilot |
+| LOT 07 | AI Core & Orchestration | VERIFIED | 15 rôles logiques, exécution parallèle + Creative Director + Quality Inspector, Copilot streaming |
+| LOT 08 | Memory Engine | VERIFIED | 5 couches mémoire, persistance `context_summaries` & `conversations` par projet, points de restauration |
+| LOT 09 | Creative Tools | VERIFIED | Exa Research, Command Generator Pro, Quality Control heuristique & checklist pré-export |
+| LOT 10 | UI/UX Refonte | VERIFIED | Design system V10 (Orange/Noir/Blanc), 12 vues, desktop + mobile (390x844 vérifié), clair/sombre |
+| LOT 11 | Brand & Campaign Studio | VERIFIED | Identités visuelles (5DEV préservé), contrôle cohérence, campagnes multi-formats adaptatives |
+| LOT 12 | Validation Finale | TESTED | 38/38 tests unitaires/intégration + 9 scénarios E2E Playwright (CI intégrée) ; validation live Supabase/NVIDIA/Exa restante |
