@@ -9,4 +9,5 @@ Statuts autorisés : `TODO` | `IN_PROGRESS` | `IMPLEMENTED` | `TESTED` | `VERIFI
 - [x] `VERIFIED` **Exécution réelle du Quality Inspector dans l'orchestrateur** : Phase 3 séquentielle de `executeOrchestration` exécutant `quality_inspector` sur les sorties spécialistes + synthèse, avec détection des contradictions.
 - [x] `VERIFIED` **Tests E2E Playwright intégrés à GitHub Actions** : job `e2e-browser` dans [.github/workflows/ci.yml](.github/workflows/ci.yml) + test responsive mobile (`390x844`) dans [e2e_browser.py](test/e2e_browser.py).
 - [x] `VERIFIED` **Persistance rapports, suppression temp image, analyse adaptative, Knowledge + Copilot, mémoire par projet**.
-- [ ] `BLOCKED` **Tests live sans mocks (NVIDIA, Exa, Supabase) & analyse Expert sur flyers réels en Preview** : requiert l'environnement Vercel Preview / secrets de production.
+- [x] `VERIFIED` **Recherche Exa live** : déjà vérifiée en production (commit `f1b788f` + confirmation utilisateur).
+- [ ] `BLOCKED` **Tests live sans mocks (NVIDIA, Supabase) & analyse Expert sur flyers réels en Preview/Prod** : requiert les secrets de session/environnement en ligne.
