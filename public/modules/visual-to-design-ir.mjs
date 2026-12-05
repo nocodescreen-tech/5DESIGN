@@ -108,6 +108,7 @@ function insertion(ir,element,index,mapping){
 }
 export function visualReportToDesignIR(base,report,{locks={}}={}){
  const observations=collectVisualObservations(report), notices=[];
+ const evidenceSource=report?.reviewed?'creative-decision':'ai-estimate';
  if(!observations.elements.length&&!report?.regions?.some(r=>r?.structure?.traits))return {ir:base,applied:0,notices:['Aucune géométrie structurée exploitable. Les champs du projet sont conservés.']};
  if(inspectDesignIR(base).some(i=>i.severity==='error'))return {ir:base,applied:0,notices:['Corrige d’abord les conflits de la commande.']};
  let ir=structuredClone(base),applied=0;
@@ -121,7 +122,7 @@ export function visualReportToDesignIR(base,report,{locks={}}={}){
  const put=(next,element,observation)=>{
   const proposed=relative(observation.box,mapping);
   Object.assign(element,Object.fromEntries(Object.keys(proposed).map(k=>[k,mix(element[k],proposed[k],compositionWeight)])));
-  next.provenance.push({path:'/spatialElements/'+element.id,source:'ai-estimate',detail:'Cadre proposé d’après '+observation.zone+' ; certitude '+observation.confidence+'.'});
+  next.provenance.push({path:'/spatialElements/'+element.id,source:evidenceSource,detail:(report?.reviewed?'Cadre annoté après relecture visuelle.':'Cadre proposé d’après '+observation.zone+' ; certitude '+observation.confidence+'.')});
  };
  const tryNext=(candidate,amount)=>{
   const next=deriveDesignIR(candidate);
@@ -134,7 +135,7 @@ export function visualReportToDesignIR(base,report,{locks={}}={}){
   const cuts=t&&referenceLineBreaks(t.text,title.lines);
   if(cuts?.length){
    t.lineBreaks=cuts;t.lines=cuts.length+1;
-   next.provenance.push({path:'/typography/'+t.id+'/lineBreaks',source:'ai-estimate',detail:'Disposition en lignes observée ; les caractères du texte exact restent inchangés.'});
+   next.provenance.push({path:'/typography/'+t.id+'/lineBreaks',source:evidenceSource,detail:'Disposition en lignes observée ; les caractères du texte exact restent inchangés.'});
    if(!tryNext(next,1))notices.push('Les lignes de référence ne peuvent pas être appliquées à ce titre.');
   }else notices.push('Césures de référence non appliquées : les lignes observées ne correspondent pas au texte exact.');
  }
@@ -193,10 +194,11 @@ export function visualReportToDesignIR(base,report,{locks={}}={}){
     notices.push('Premier plan ignoré près d’un texte prioritaire : aucun masque compatible confirmé.');continue;
    }
   }
-  next.provenance.push({path:'/layerGraph/'+layerId,source:'ai-estimate',detail:'Plan proposé d’après '+e.zone+'.'});
+  next.provenance.push({path:'/layerGraph/'+layerId,source:evidenceSource,detail:report?.reviewed?'Objet annoté après relecture visuelle.':'Plan proposé d’après '+e.zone+'.'});
   if(!tryNext(next,1))notices.push('Un élément secondaire n’a pas pu être intégré.');
  }
  if(applied){
+  if(report?.reviewed)for(const p of ir.provenance.filter(p=>p.path.startsWith('/masks/')&&p.detail.startsWith('Recouvrement proposé')))Object.assign(p,{source:evidenceSource,detail:'Zone approximative annotée après relecture ; pas un masque de pixels.'});
   ir.uncertainty.push({path:'/spatialElements',level:'medium',reason:'Retouches dérivées des observations et reprojetées dans la marge de sécurité du format cible.'});
   if(hero&&itemByRole('subject')){
    const el=itemByRole('subject');

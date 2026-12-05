@@ -184,6 +184,13 @@ try:
         assert 'Retours de composition obligatoires' in page.locator("#output").inner_text()
         assert '"Bon week-end"' in page.locator("#output").inner_text()
 
+        # A reviewed plan may repair an existing report without reuploading or changing exact text.
+        page.get_by_text("Corriger les observations du Lab", exact=True).click()
+        page.get_by_label("Plan de référence vérifié (JSON)").fill('{"version":1,"elements":[{"id":"heading","role":"headline","box":{"x":0.1,"y":0.07,"width":0.78,"height":0.18},"order":25,"confidence":"high","lines":["Bon","week-end"]}],"occlusions":[]}')
+        page.get_by_role("button", name="Appliquer le plan vérifié").click()
+        page.get_by_text("Plan vérifié appliqué au brouillon", exact=False).wait_for(timeout=5000)
+        assert "Bon week-end" in page.locator("#output").inner_text()
+
         # 10. Verify Mobile Viewport (390x844) layout, no horizontal overflow, navigation works
         page.set_viewport_size({"width": 390, "height": 844})
         page.click('button[data-page="studio"]')
