@@ -169,23 +169,42 @@ export function planAdaptiveRegions(width, height, mode = 'detailed', edgeDensit
  * Step I: Coverage & honesty audit — never claims exhaustive if any zone failed.
  */
 export function buildCoverageReport(plannedRegions, completedResults, failedRegions = []) {
-  const completedIds = new Set(completedResults.map((r) => r.zone));
-  const failedIds = new Set(failedRegions.map((r) => r.zone));
-  const missingIds = plannedRegions.map((r) => r.id).filter((id) => !completedIds.has(id));
-  const coveragePercent = plannedRegions.length
-    ? Math.round((completedIds.size / plannedRegions.length) * 100)
+  const plannedIds = new Set(plannedRegions.map((r) => r.id));
+  const resolved = new Map(completedResults.filter((r) => plannedIds.has(r.zone)).map((r) => [r.zone, r]));
+  const completedIds = new Set([...resolved].filter(([, r]) => !r.missingSections?.length).map(([id]) => id));
+  const partialZones = [...resolved].filter(([, r]) => r.missingSections?.length)
+    .map(([zone, r]) => ({ zone, missingSections: r.missingSections }));
+  const failedZones = failedRegions.filter((r) => plannedIds.has(r.zone) && !completedIds.has(r.zone));
+  const failedIds = new Set(failedZones.map((r) => r.zone));
+  const missingIds = [...plannedIds].filter((id) => !completedIds.has(id));
+  const coveragePercent = plannedIds.size
+    ? Math.round((completedIds.size / plannedIds.size) * 100)
     : 0;
+  const isExhaustive = missingIds.length === 0;
 
   return {
-    totalPlanned: plannedRegions.length,
+    totalPlanned: plannedIds.size,
     completedCount: completedIds.size,
     failedCount: failedIds.size,
     missingZones: missingIds,
-    failedZones: failedRegions,
+    failedZones,
+    partialZones,
     coveragePercent,
-    isExhaustive: missingIds.length === 0 && failedIds.size === 0,
-    disclaimer: missingIds.length > 0 || failedIds.size > 0
-      ? 'Analyse partielle : certaines régions n’ont pas pu être inspectées.'
+    isExhaustive,
+    disclaimer: !isExhaustive
+      ? 'Analyse partielle : certaines régions ou rubriques restent à inspecter. Les observations valides sont conservées.'
       : 'Toutes les régions planifiées ont été inspectées. Les identifications de polices, calques et réglages restent des estimations.',
   };
+}
+
+/** Resume at rubric level; never overwrite usable observations from an earlier run. */
+export function mergeLabRegion(previous, result, bounds) {
+  const sections = { ...result.sections, ...previous?.sections };
+  const missingSections = [...new Set([...(previous?.missingSections || []), ...(result.missingSections || [])])]
+    .filter((key) => !Object.hasOwn(sections, key));
+  const observations = new Map((result.observations || []).map((x) => [x.section, x]));
+  for (const item of previous?.observations || []) observations.set(item.section, item);
+  // Cap diagnostic history across repeated deliberate resumes.
+  const diagnostics = [...(previous?.diagnostics || []), ...(result.diagnostics || [])].slice(-40);
+  return { ...result, bounds, sections, missingSections, observations: [...observations.values()], diagnostics };
 }
