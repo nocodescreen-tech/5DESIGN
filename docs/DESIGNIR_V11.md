@@ -1,0 +1,37 @@
+# 5DESIGN V11 · Socle de direction artistique structurée
+
+## Audit de V10
+
+- `public/engine.mjs`: le générateur V5.1 concatène paramètres, descriptions du catalogue, remarques et préréglages. Une référence ou une note peut introduire une autre intention sans que le moteur l’arbitre. Les recouvrements, les tailles et les calques n’ont pas de représentation machine.
+- `public/app.mjs`: les directions NVIDIA peuvent composer à nouveau la sortie textuelle. En mode V11, elles sont des suggestions distinctes et ne remplacent pas la commande validée.
+- `src/vercel/nvidia.mjs`: la validation historique du Lab exigeait 12 chaînes valides dans la même réponse, rejetant les rubriques intactes à cause d’une seule rubrique invalide.
+
+## Contrat
+
+Le schéma JSON Draft 2020-12 canonique est [DesignIR 1.0.0](design-ir-v1.schema.json) ; `public/modules/design-ir-schema.mjs` est sa définition exécutable partagée (front et backend Vercel). Le test d’égalité empêche une dérive des deux représentations.
+
+- Les coordonnées sont normalisées depuis le haut gauche. Multiplier x/largeur par la largeur du canevas et y/hauteur par sa hauteur pour obtenir les pixels. La taille typographique est une estimation sans métriques de police ; l’aperçu SVG n’est pas un montage photo.
+- L’ordre des calques croît d’arrière en avant. Les dépendances pointent vers les calques inférieurs. Les occultations déclarent une paire avant/arrière, un masque, une zone et une couverture maximale.
+- Les données explicites priment sur les estimations et le style de référence. Le choix « reproduction autorisée » réclame une confirmation explicite. Ce choix ne prétend ni restituer des pixels identiques ni identifier des calques ou polices à partir d’une image aplatie.
+- Le Lab conserve les rubriques valides et effectue au plus une requête de réparation ciblée par appel. Des tentatives ultérieures sont manuelles ; les rubriques validées ne sont pas écrasées. En appliquant un rapport, les dimensions et couleurs échantillonnées sont transmises comme mesures ; la palette mesurée n’est choisie qu’en mode palette de référence.
+- Avertissements et défauts bloquants ont un code et une rubrique. La critique NVIDIA est facultative, distincte de la validation déterministe, sans note arbitraire et sans modification automatique. Une validation de commande n’est pas une validation du rendu.
+- À l’export : commande 5DESIGN, prompt naturel, brief, recette Photoshop, JSON ou SVG. `--engine design-ir-1.0.0` indique la version ; le format, la langue, la qualité, l’intention, le style, le support, la référence, la palette et les effets proviennent des champs homonymes canoniques. Les exportations ne nécessitent pas de service IA.
+
+## Compatibilité et données
+
+Les nouveaux projets utilisent DesignIR par défaut. Les projets existants sans IR restent en V10 et peuvent conserver leur ancienne commande. Sélectionner V11 dans le Studio les reconstruit depuis leurs champs ; vérifier l’aperçu avant d’enregistrer. Le champ facultatif `state.designIR` est stocké dans le même document projet JSON ; aucune migration SQL ni modification des enregistrements existants n’est nécessaire. Sur Vercel, l’enregistrement revalide DesignIR et compile la commande côté serveur.
+
+## Vérification
+
+```sh
+npm run build
+npm run check
+npm test
+python test/e2e_browser.py
+```
+
+Le cas Bon week-end couvre le ratio cible 9:16 face à 1382 × 1536, l’adaptation et la reproduction autorisée, la palette et ses poids, le texte exact, l’absence de CTA inventé, le calque cheveux/titre et le flou de premier plan. D’autres catégories du catalogue couvrent la généralisation. Le serveur de test navigateur simule les fournisseurs ; il ne certifie pas un appel NVIDIA réel.
+
+## Limites et fin de recette
+
+Ce lot constitue le socle ; il ne certifie pas la validation manuelle 15/15. Restent notamment à approfondir : conversion des rubriques visuelles en géométrie typée complète (au-delà des mesures transférées), arbitrage sémantique des notes libres (conservées mais non recopiées dans les instructions canoniques), effet des poids de fidélité par dimension, vraie mesure des débordements à partir de polices chargées, contrôle de rendu image et recette sur un déploiement avec compte et fournisseurs réels.

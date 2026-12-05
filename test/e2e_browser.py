@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 import time
@@ -28,7 +29,7 @@ try:
         raise RuntimeError(f"Server failed to start: {proc.stderr.read()}")
 
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        browser = p.chromium.launch(headless=True, executable_path=os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE"), args=["--no-sandbox"])
         context = browser.new_context(viewport={"width": 1280, "height": 900})
         page = context.new_page()
         errors = []
@@ -139,6 +140,22 @@ try:
         assert "Night of Praise" in page.locator("#output").inner_text()
         page.click("#chatAutofillUndo")
         assert page.input_value("#projectName") == ""
+
+        # V11: one canonical output, geometry preview, persistence, legacy compatibility
+        page.click("#quickGreeting")
+        page.wait_for_function("document.querySelector('#output').textContent.includes('--engine design-ir-1.0.0')")
+        assert page.locator("#output").inner_text().count("--format ") == 1
+        assert "Bon week-end" in page.locator("#output").inner_text()
+        assert page.locator("#designIRInspector svg").count() == 1
+        command_before_save = page.locator("#output").inner_text()
+        page.click("#save")
+        page.get_by_text("Projet enregistré.", exact=True).wait_for(timeout=5000)
+        page.click('button[data-page="projects"]')
+        page.locator("#projectList").get_by_role("button", name="Ouvrir").first.click()
+        assert page.locator("#output").inner_text() == command_before_save
+        page.select_option("#commandEngine", "legacy")
+        assert "BRIEF CRÉATIF · 5DESIGN V5.1" in page.locator("#output").inner_text()
+        page.select_option("#commandEngine", "v11")
 
         # 10. Verify Mobile Viewport (390x844) layout, no horizontal overflow, navigation works
         page.set_viewport_size({"width": 390, "height": 844})

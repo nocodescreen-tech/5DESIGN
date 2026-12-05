@@ -1,5 +1,6 @@
+import { compileDesignIR } from '../../public/modules/design-ir-compiler.mjs';
 import { createHash } from 'node:crypto';
-import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,reviewBrief,creativeChat,creativeStream,validateChat,inspectRegion,compressContext,extractBriefFromMessage} from './nvidia.mjs';
+import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,reviewBrief,reviewDesignIR,creativeChat,creativeStream,validateChat,inspectRegion,compressContext,extractBriefFromMessage} from './nvidia.mjs';
 import {searchReferences} from './research.mjs';
 import { assets } from './assets.mjs';
 import { authRoute,currentUser,token,hasSession } from './auth.mjs';
@@ -23,7 +24,7 @@ export default { async fetch(req,env){
  if(hasSuspiciousPath(p)||hasSuspiciousPath(req.url)){logSecurityEvent('PATH_TRAVERSAL_BLOCK',req,{status:400});return json({error:'Chemin invalide'},400);}
  if(p.startsWith('/auth/'))return authRoute(req);
  const publicStaticRoutes=new Set(['/style.css','/app.mjs','/engine.mjs','/login.css','/login.mjs','/login']);
- if(p==='/health'&&req.method==='GET')return json({ok:true,service:'5design',version:'10.0.0-alpha',auth:'supabase',storage:'postgresql'});
+ if(p==='/health'&&req.method==='GET')return json({ok:true,service:'5design',version:'10.0.0-alpha',designIR:'1.0.0',auth:'supabase',storage:'postgresql'});
  if((p==='/'||p==='/index.html')&&!hasSession(req))return new Response(null,{status:303,headers:{...headers,Location:'/login'}});
  if(publicStaticRoutes.has(p)||p==='/'||p==='/index.html'||p.startsWith('/modules/')||p.startsWith('/styles/')){
   if(!['GET','HEAD'].includes(req.method))return json({error:'Méthode non autorisée'},405);
@@ -53,9 +54,13 @@ export default { async fetch(req,env){
    if(p==='/api/ai/vision')return json(await analyzeImage(body?.image));
    if(p==='/api/ai/concepts'){if(typeof body?.brief!=='string'||body.brief.length<10||body.brief.length>10000)return json({error:'Brief invalide'},400);return json(await concepts(body.brief,undefined,body.mode))}
    if(p==='/api/ai/compare')return json(await compareImages(body?.images));
+   if(p==='/api/ai/review-design'){const result=compileDesignIR(body?.ir);if(!result.valid)return json({error:'DesignIR invalide',issues:result.issues},422);const ir=body.ir;return json(await reviewDesignIR({intent:ir.intent,content:ir.content,notes:ir.artDirection.notes,canvas:ir.canvas,command:result.outputs.command}));}
    if(p==='/api/ai/review'){if(typeof body?.original!=='string'||typeof body?.command!=='string'||body.original.length>12000||body.command.length>24000)return json({error:'Brief invalide'},400);return json(await reviewBrief(body.original,body.command))}
    if(p==='/api/ai/research')return json(await searchReferences(body?.query));
-   if(p==='/api/ai/lab')return json(await inspectRegion(body?.image,body?.zone));
+   if(p==='/api/ai/lab'){
+    try{return json(await inspectRegion(body?.image,body?.zone,undefined,{sections:body?.sections}));}
+    catch(e){if(['NVIDIA_INVALID_IMAGE','NVIDIA_INVALID_SECTIONS'].includes(e.message))return json({error:e.message},400);throw e;}
+   }
    if(p==='/api/ai/compress')return json(await compressContext(body?.messages,body?.previous));
    if(p==='/api/ai/autofill')return json(await extractBriefFromMessage(body?.message,{commands:body?.commands,emotions:body?.emotions}));
    if(p==='/api/ai/orchestrate'){
@@ -157,6 +162,7 @@ export default { async fetch(req,env){
  let body;try{body=await boundedBody(req)}catch{return json({error:'JSON invalide ou trop volumineux'},400)}
  if(!body||typeof body!=='object'||Array.isArray(body))return json({error:'Objet requis'},400);
  if(n==='references'&&!validateReferencePayload(body))return json({error:'Fiche invalide'},400);
+ if(n==='projects'&&body.state?.designIR!=null){const result=compileDesignIR(body.state.designIR);if(!result.valid)return json({error:'DesignIR invalide',issues:result.issues},422);body.command=result.outputs.command;}
  const row={...body,id,updatedAt:new Date().toISOString()};await db('design_user_documents',{on_conflict:'user_id,namespace,id'},'POST',{user_id:user.id,namespace:n,id,body:row,updated_at:row.updatedAt});return json(row);
  }
  if(!['GET','HEAD'].includes(req.method))return json({error:'Méthode non autorisée'},405);

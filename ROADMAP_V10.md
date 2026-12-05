@@ -19,3 +19,7 @@ Branche de production : `main`
 | LOT 10 | UI/UX Refonte | VERIFIED | Design system V10 (Orange/Noir/Blanc), 12 vues, desktop + mobile (390x844 vérifié), clair/sombre |
 | LOT 11 | Brand & Campaign Studio | VERIFIED | Identités visuelles (5DEV préservé), contrôle cohérence, campagnes multi-formats adaptatives |
 | LOT 12 | Validation Finale | TESTED | 38/38 tests unitaires/intégration + 9 scénarios E2E Playwright (CI intégrée) ; validation live Supabase/NVIDIA/Exa restante |
+
+## Extension V11
+
+Voir [le socle DesignIR, la compatibilité et la recette](docs/DESIGNIR_V11.md). La roadmap V10 reste applicable.
