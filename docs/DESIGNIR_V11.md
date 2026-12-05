@@ -34,4 +34,12 @@ Le cas Bon week-end couvre le ratio cible 9:16 face à 1382 × 1536, l’adaptat
 
 ## Limites et fin de recette
 
-Ce lot constitue le socle ; il ne certifie pas la validation manuelle 15/15. Restent notamment à approfondir : conversion des rubriques visuelles en géométrie typée complète (au-delà des mesures transférées), arbitrage sémantique des notes libres (conservées mais non recopiées dans les instructions canoniques), effet des poids de fidélité par dimension, vraie mesure des débordements à partir de polices chargées, contrôle de rendu image et recette sur un déploiement avec compte et fournisseurs réels.
+Ce lot constitue le socle ; il ne certifie pas la validation manuelle 15/15. Restent notamment à approfondir : validation multimodale réelle et extraction de compositions complexes (figures multiples et masques en pixels), arbitrage sémantique des notes libres (conservées mais non recopiées dans les instructions canoniques), effet des poids de fidélité par dimension, vraie mesure des débordements à partir de polices chargées, contrôle de rendu image et recette sur un déploiement avec compte et fournisseurs réels.
+
+## Conversion Lab → DesignIR
+
+Le Lab peut demander, dans l’appel d’analyse existant, une structure facultative : rôles géométriques, cadres relatifs, ordre approximatif et occultations visibles. Les rubriques anciennes restent compatibles ; l’absence de structure n’exige pas une requête supplémentaire. Les rapports précédents restent lisibles et ne produisent pas artificiellement de géométrie.
+
+« Appliquer à DesignIR » convertit les cadres de région en coordonnées globales, ignore les observations peu fiables ou rognées, élimine les doublons et adapte les cadres aux marges du format cible. Seules les zones textuelles déjà présentes dans le projet sont déplacées ; le texte, la langue, la palette et le format utilisateur ne sont pas remplacés. Un masque sujet/titre est accepté seulement si le recouvrement est observé et valide. Les positions ou calques incompatibles sont écartés. Les changements restent en brouillon jusqu’à l’enregistrement du projet.
+
+Les coordonnées et occultations sont des estimations, pas une extraction Photoshop ou un masque de pixels. La recette automatisée utilise un fournisseur simulé ; vérifier une affiche complexe avec NVIDIA réel avant de généraliser.

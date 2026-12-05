@@ -1,0 +1,142 @@
+import {cleanVisualStructure,VISUAL_ROLES} from './visual-structure.mjs';
+import {deriveDesignIR} from './design-ir.mjs';
+import {inspectDesignIR} from './design-ir-compiler.mjs';
+
+const rank={low:0,medium:1,high:2};
+const round=n=>Number(n.toFixed(6));
+const relative=(b,c)=>({x:round(c.x+b.x*c.width),y:round(c.y+b.y*c.height),width:round(b.width*c.width),height:round(b.height*c.height)});
+const area=b=>Math.max(0,b.width)*Math.max(0,b.height);
+function intersect(a,b){
+ const x=Math.max(a.x,b.x),y=Math.max(a.y,b.y);
+ return {x,y,width:Math.min(a.x+a.width,b.x+b.width)-x,height:Math.min(a.y+a.height,b.y+b.height)-y};
+}
+const overlapRatio=(a,b)=>{const i=area(intersect(a,b));return i/(area(a)+area(b)-i||1);};
+const unit={x:0,y:0,width:1,height:1};
+function cropBounds(region,measured){
+ if(region.zone==='global'&&!region.bounds)return unit;
+ const b=region.bounds,w=measured?.width,h=measured?.height;
+ if(!b||!Number.isInteger(w)||!Number.isInteger(h)||w<1||h<1||!['x','y','width','height'].every(k=>Number.isInteger(b[k]))||Math.min(b.x,b.y)<0||Math.min(b.width,b.height)<1||b.x+b.width>w||b.y+b.height>h)return null;
+ return {x:b.x/w,y:b.y/h,width:b.width/w,height:b.height/h};
+}
+export function collectVisualObservations(report){
+ const out=[],occlusions=[];
+ for(const region of (report?.regions??[]).slice(0,24)){
+  const zone=typeof region?.zone==='string'&&/^[a-z][a-z0-9-]{0,45}$/.test(region.zone)?region.zone:null;
+  if(!zone)continue;
+  const crop=cropBounds(region,report.measured),{structure}=cleanVisualStructure(region.structure);
+  if(!crop||!structure)continue;
+  const aliases=new Set();
+  for(const item of structure.elements){
+   if(rank[item.confidence]<1)continue;
+   // A regional cutout at the boundary cannot establish a full bounding box.
+   if(zone!=='global'&&(item.box.x<.012||item.box.y<.012||item.box.x+item.box.width>.988||item.box.y+item.box.height>.988))continue;
+   aliases.add(item.id);
+   out.push({...item,zone,key:zone+':'+item.id,box:relative(item.box,crop)});
+  }
+  for(const mask of structure.occlusions)if(rank[mask.confidence]>=1&&aliases.has(mask.front)&&aliases.has(mask.back))occlusions.push({...mask,zone,front:zone+':'+mask.front,back:zone+':'+mask.back,box:relative(mask.box,crop)});
+ }
+ const candidates=out.sort((a,b)=>(b.zone==='global')-(a.zone==='global')||rank[b.confidence]-rank[a.confidence]||a.zone.localeCompare(b.zone,'en')||a.id.localeCompare(b.id,'en'));
+ const keys=new Map(), kept=[];
+ for(const item of candidates){
+  const similar=kept.find(e=>e.role===item.role&&overlapRatio(e.box,item.box)>=.61);
+  keys.set(item.key,similar?.key??item.key);
+  if(!similar)kept.push(item);
+ }
+ return {elements:kept.slice(0,64),occlusions:occlusions.map(o=>({...o,front:keys.get(o.front)??o.front,back:keys.get(o.back)??o.back}))};
+}
+function clearHeroMask(ir){
+ const old=ir.occlusion.filter(o=>o.frontLayer==='subject'&&o.backLayer==='layer-headline');
+ const ids=new Set(old.map(o=>o.maskId));
+ ir.occlusion=ir.occlusion.filter(o=>!ids.has(o.maskId));
+ ir.masks=ir.masks.filter(m=>!ids.has(m.id));
+ for(const l of ir.layerGraph){
+  l.maskIds=l.maskIds.filter(x=>!ids.has(x));
+  if(l.id==='subject'){l.occludes=l.occludes.filter(x=>x!=='layer-headline');l.dependsOn=l.dependsOn.filter(x=>x!=='layer-headline')}
+ }
+ for(const t of ir.typography)if(ids.has(t.maskId))t.maskId='';
+ for(const e of ir.spatialElements)if(e.id==='subject'||e.id==='headline')e.overlapRules=e.overlapRules.filter(x=>x!==(e.id==='subject'?'headline':'subject'));
+}
+function setObservedMask(ir,hero,title,heroBox,titleBox,mapping,observations){
+ const mask=observations.occlusions.find(o=>o.front===hero.key&&o.back===title.key);
+ const front=ir.layerGraph.find(l=>l.id==='subject'),back=ir.layerGraph.find(l=>l.id==='layer-headline');
+ if(!front||!back)return false;
+ const actualOverlap=intersect(heroBox,titleBox),cover=area(actualOverlap)/area(titleBox);
+ if(!area(actualOverlap))return true;
+ if(!mask||cover>ir.qualityRules.maxHeadlineOcclusion+.00001||front.zIndex<=back.zIndex)return false;
+ const box=intersect(relative(mask.box,mapping),actualOverlap);
+ if(box.width<.001||box.height<.001||area(box)/area(titleBox)>ir.qualityRules.maxHeadlineOcclusion)return false;
+ const id='visual-subject-mask';
+ const canvasBox=Object.fromEntries(Object.entries(box).map(([k,v])=>[k,round(v)]));
+ const maxCoverage=round(area(box)/area(titleBox));
+ ir.masks.push({id,fromLayer:front.id,toLayer:back.id,type:mask.kind,area:canvasBox,maxCoverage});
+ ir.occlusion.push({frontLayer:front.id,backLayer:back.id,maskId:id,maxCoverage});
+ front.occludes.push(back.id);front.dependsOn.push(back.id);front.maskIds.push(id);
+ ir.spatialElements.find(e=>e.id==='subject').overlapRules.push('headline');
+ ir.spatialElements.find(e=>e.id==='headline').overlapRules.push('subject');
+ ir.typography.find(t=>t.elementId==='headline').maskId=id;
+ ir.provenance.push({path:'/masks/'+id,source:'ai-estimate',detail:'Recouvrement proposé d’après '+mask.zone+'. Ce n’est pas un masque de pixels.'});
+ return true;
+}
+function insertion(ir,element,index,mapping){
+ const id='visual-decor-'+index,eb=relative(element.box,mapping),isForeground=element.role==='foreground',shadow=element.role==='contact-shadow';
+ const z=shadow?320+index:isForeground?760+index:120+index;
+ const group=isForeground?'foreground':'midground';
+ ir.spatialElements.push({id,type:shadow?'effect':'shape',role:shadow?'effect':'shape',...eb,anchor:'top-left',rotation:0,zIndex:z,alignment:'center',boundingBox:eb,safeArea:true,margins:0,visibleArea:1,overlapRules:[]});
+ ir.layerGraph.push({id,type:shadow?'contact-shadow':isForeground?'foreground':'vector-shape',elementId:id,zIndex:z,group,dependsOn:['background'],effectIds:[],blend:shadow?'multiply':'normal',opacity:shadow?.25:1,maskIds:[],occludes:[]});
+}
+export function visualReportToDesignIR(base,report){
+ const observations=collectVisualObservations(report), notices=[];
+ if(!observations.elements.length)return {ir:base,applied:0,notices:['Aucune géométrie structurée exploitable. Les champs du projet sont conservés.']};
+ if(inspectDesignIR(base).some(i=>i.severity==='error'))return {ir:base,applied:0,notices:['Corrige d’abord les conflits de la commande.']};
+ let ir=structuredClone(base),applied=0;
+ const mapping=base.canvas.safeArea;
+ const best=new Map(VISUAL_ROLES.map(role=>[role,observations.elements.find(x=>x.role===role)]));
+ const itemByRole=role=>ir.spatialElements.find(e=>e.role===role);
+ const hero=best.get('subject'),title=best.get('headline'),sub=best.get('subtitle');
+ const put=(next,element,observation)=>{
+  Object.assign(element,relative(observation.box,mapping));
+  next.provenance.push({path:'/spatialElements/'+element.id,source:'ai-estimate',detail:'Cadre proposé d’après '+observation.zone+' ; certitude '+observation.confidence+'.'});
+ };
+ const tryNext=(candidate,amount)=>{
+  const next=deriveDesignIR(candidate);
+  if(inspectDesignIR(next,{expectedContent:base.content}).some(i=>i.severity==='error'))return false;
+  ir=next;applied+=amount;return true;
+ };
+ if(hero||title){
+  const next=structuredClone(ir);
+  const H=next.spatialElements.find(x=>x.role==='subject'),T=next.spatialElements.find(x=>x.role==='headline');
+  let count=0;
+  if(hero&&H){put(next,H,hero);count++}
+  if(title&&T){put(next,T,title);count++}
+  if(count){
+   clearHeroMask(next);
+   const overlap=H&&T&&area(intersect(H,T));
+   const hasValidMask=!overlap||(hero&&title&&setObservedMask(next,hero,title,H,T,mapping,observations));
+   if(!hasValidMask||!tryNext(next,count))notices.push('Cadres sujet/titre ignorés : recouvrement non confirmé ou mise en page incompatible.');
+  }
+ }
+ if(sub&&itemByRole('subtitle')){
+  const next=structuredClone(ir),e=next.spatialElements.find(x=>x.role==='subtitle');
+  put(next,e,sub);
+  if(!tryNext(next,1))notices.push('Cadre du sous-titre ignoré : zone de lecture incompatible.');
+ }
+ const deco=observations.elements.filter(e=>['shape','contact-shadow','foreground'].includes(e.role)).slice(0,6);
+ const occupied=ir.spatialElements.filter(e=>e.type==='text');
+ for(const [i,e] of deco.entries()){
+  const box=relative(e.box,mapping);
+  if(e.role==='foreground'&&occupied.some(t=>area(intersect(box,t))/area(t)>.02)){notices.push('Premier plan ignoré près d’un texte prioritaire.');continue;}
+  if(e.role==='contact-shadow'&&ir.layerGraph.some(l=>l.type==='contact-shadow'))continue;
+  const next=structuredClone(ir);
+  insertion(next,e,i+1,mapping);
+  next.provenance.push({path:'/layerGraph/visual-decor-'+(i+1),source:'ai-estimate',detail:'Plan proposé d’après '+e.zone+'.'});
+  if(!tryNext(next,1))notices.push('Un élément secondaire n’a pas pu être intégré.');
+ }
+ if(applied){
+  ir.uncertainty.push({path:'/spatialElements',level:'medium',reason:'Retouches dérivées des observations et reprojetées dans la marge de sécurité du format cible.'});
+  if(hero&&itemByRole('subject')){
+   const el=itemByRole('subject');
+   ir.composition.focalPoint={x:round(el.x+el.width/2),y:round(el.y+el.height/2)};
+  }
+ }
+ return {ir,applied,notices:[...new Set(notices)]};
+}

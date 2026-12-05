@@ -157,6 +157,17 @@ try:
         assert "BRIEF CRÉATIF · 5DESIGN V5.1" in page.locator("#output").inner_text()
         page.select_option("#commandEngine", "v11")
 
+        # A saved Lab report converts without reuploading the reference.
+        page.locator("#labSavedReports .v10-layer-item").first.get_by_role("button", name="Ouvrir").click()
+        assert page.locator("#labApplyDesignIR").is_enabled()
+        page.locator("#labApplyDesignIR").click()
+        page.get_by_text("2 élément(s) DesignIR intégrés.", exact=False).wait_for(timeout=5000)
+        assert "visual-subject-mask" not in page.locator("#output").inner_text()  # export is human-readable
+        assert "hair-edge" in page.locator("#output").inner_text()
+        assert page.locator("#output").inner_text().count("--format ") == 1
+        assert "Bon week-end" in page.locator("#output").inner_text()
+        assert page.locator("#labPreview").is_hidden()
+
         # 10. Verify Mobile Viewport (390x844) layout, no horizontal overflow, navigation works
         page.set_viewport_size({"width": 390, "height": 844})
         page.click('button[data-page="studio"]')

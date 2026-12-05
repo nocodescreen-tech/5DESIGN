@@ -49,7 +49,13 @@ globalThis.fetch = async (input, init = {}) => {
     const isAutofill = JSON.stringify(body).includes('extraction de brief');
     if (isLab) {
       const sections = Object.fromEntries(LAB_SECTIONS.map((s) => [s, `Analyse E2E pour ${s} — observation vérifiée.`]));
-      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(sections) } }] }), { status: 200 });
+      const structure={version:1,elements:[
+        {id:'label',role:'headline',box:{x:.06,y:.06,width:.86,height:.20},order:30,confidence:'high'},
+        {id:'hero',role:'subject',box:{x:.22,y:.24,width:.56,height:.55},order:60,confidence:'high'}
+      ],occlusions:[
+        {front:'hero',back:'label',kind:'hair-edge',box:{x:.3,y:.242,width:.3,height:.015},confidence:'high'}
+      ]};
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({...sections,structure}) } }] }), { status: 200 });
     }
     if (isAutofill) {
       return new Response(JSON.stringify({
