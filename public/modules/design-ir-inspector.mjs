@@ -1,3 +1,4 @@
+import {textLayout} from './design-text-layout.mjs';
 /**
  * V11 DesignIR inspector. All edits apply to a detached snapshot. A host
  * validates and recompiles it; set() presents the authoritative document.
@@ -44,6 +45,33 @@ const widthStyles = ['extended', 'ultra-wide', 'standard', 'condensed', 'ultra-c
 function delta(previous, current) {
   if (!previous || !current) return [];
   return Object.keys(current).filter(key => JSON.stringify(previous[key]) !== JSON.stringify(current[key]));
+}
+
+// Textareas normalize carriage returns. Keep a map back to untouched source offsets.
+export function displayLineBreakOffsets(source,edited){
+  let normalized='';
+  const offsets=[];
+  const hard=/[\r\n\u2028\u2029]/u;
+  for(let i=0;i<source.length;i++){
+    const ch=source[i];
+    offsets.push(i);
+    normalized+=hard.test(ch)?'\n':ch;
+    if(ch==='\r'&&source[i+1]==='\n') i++;
+  }
+  offsets.push(source.length);
+  let cursor=0;
+  const breaks=[];
+  for(const ch of edited.replace(/\r\n?|\u2028|\u2029/g,'\n').split('')){
+    if(ch===normalized[cursor]) cursor++;
+    else if(ch==='\n') breaks.push(offsets[cursor]);
+    else return {error:'Seuls les retours de ligne peuvent changer : conserver chaque caractère et chaque espace.'};
+  }
+  if(cursor!==normalized.length)return {error:'Seuls les retours de ligne peuvent changer : conserver chaque caractère et chaque espace.'};
+  if(breaks.length>23)return {error:'Le titre ne peut pas dépasser 24 lignes.'};
+  const layout=textLayout(source,breaks);
+  if(layout.error)return {error:layout.error};
+  if(layout.lines.length>24)return {error:'Le texte ne peut pas dépasser 24 lignes.'};
+  return {lineBreaks:breaks,lines:layout.lines.length};
 }
 
 export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
@@ -292,6 +320,34 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
         controls.append(field('Polices candidates',fonts));
       }
       t.append(controls);
+      const textLayoutEditor=html('div',null,'v10-layer-item');
+      const lineEditor=html('textarea');
+      const displayed=textLayout(textNode.text,textNode.lineBreaks);
+      lineEditor.value=displayed.lines.join('\n');
+      lineEditor.rows=Math.max(2,Math.min(6,displayed.lines.length+1));
+      lineEditor.maxLength=textNode.text.length+23;
+      lineEditor.addEventListener('input',()=>lineEditor.setCustomValidity(''));
+      textLayoutEditor.append(field('Disposition des lignes',lineEditor));
+      textLayoutEditor.append(html('small',' Ajouter des retours sans supprimer de caractères, même le blanc qui séparait les mots. Le texte source ne change pas.'));
+      textLayoutEditor.append(button('Appliquer les retours',()=>{
+        const changed=displayLineBreakOffsets(textNode.text,lineEditor.value);
+        if(changed.error){
+          lineEditor.setCustomValidity(changed.error);
+          lineEditor.reportValidity();
+          return;
+        }
+        apply(next=>{
+          const item=next.typography.find(item=>item.id===textNode.id);
+          if(changed.lineBreaks.length){
+            item.lineBreaks=changed.lineBreaks;
+            item.lines=changed.lines;
+          }else{
+            delete item.lineBreaks;
+            item.lines=Math.max(changed.lines,item.lines);
+          }
+        });
+      }));
+      t.append(textLayoutEditor);
       const metric=metrics.find(item=>item.id===textNode.id);
       if(metric){
         const note=html('div',null,'v10-layer-item');

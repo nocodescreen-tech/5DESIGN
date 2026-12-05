@@ -65,3 +65,12 @@ test('the Node/offline path keeps compiler estimates and makes no measured claim
  assert.match(m.reason,/indicatifs/);
  assert.deepEqual(typographyMetricIssues([m]),[]);
 });
+
+test('a prescribed title line does not acquire an extra automatic wrap',()=>{
+ const input=ir({text:'Bon week-end fidèle',lineBreaks:[4],lines:2});
+ const [m]=measureDesignTypography(input,{document:canvasDocument()});
+ assert.deepEqual(m.lines.map(line=>line.text),['Bon ','week-end fidèle']);
+ assert.ok(m.overflow.width>0);
+ assert.equal(m.overflow.lines,0);
+ assert.equal(input.typography[0].text,'Bon week-end fidèle');
+});

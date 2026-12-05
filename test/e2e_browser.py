@@ -175,6 +175,15 @@ try:
         assert "420 × 630 px" in page.locator("#renderQualityResult").inner_text()
         assert "1920 px" in page.locator("#renderQualityResult").inner_text()
 
+        # Expert typography applies line breaks without changing exact title characters.
+        page.locator("#designIRPanel").evaluate("(p) => { if (!p.open) p.open = true }")
+        page.get_by_role("button", name="Mode expert", exact=True).click()
+        page.locator("#designIRInspector").get_by_role("button", name="350 · main-typography", exact=True).click()
+        page.get_by_label("Disposition des lignes").fill("Bon \nweek-end")
+        page.get_by_role("button", name="Appliquer les retours", exact=True).click()
+        assert 'Retours de composition obligatoires' in page.locator("#output").inner_text()
+        assert '"Bon week-end"' in page.locator("#output").inner_text()
+
         # 10. Verify Mobile Viewport (390x844) layout, no horizontal overflow, navigation works
         page.set_viewport_size({"width": 390, "height": 844})
         page.click('button[data-page="studio"]')

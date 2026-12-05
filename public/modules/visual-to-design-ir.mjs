@@ -13,6 +13,7 @@ function intersect(a,b){
 }
 const overlapRatio=(a,b)=>{const i=area(intersect(a,b));return i/(area(a)+area(b)-i||1);};
 const unit={x:0,y:0,width:1,height:1};
+const canonicalObject=x=>['stylus','phone','interface-strip','prop','other'].includes(x)?x:'prop';
 function cropBounds(region,measured){
  if(region.zone==='global'&&!region.bounds)return unit;
  const b=region.bounds,w=measured?.width,h=measured?.height;
@@ -39,7 +40,8 @@ export function collectVisualObservations(report){
  const candidates=out.sort((a,b)=>(b.zone==='global')-(a.zone==='global')||rank[b.confidence]-rank[a.confidence]||a.zone.localeCompare(b.zone,'en')||a.id.localeCompare(b.id,'en'));
  const keys=new Map(), kept=[];
  for(const item of candidates){
-  const similar=kept.find(e=>e.role===item.role&&overlapRatio(e.box,item.box)>=.61);
+  const similar=kept.find(e=>e.role===item.role&&(!e.object||!item.object||e.object===item.object)&&overlapRatio(e.box,item.box)>=.61);
+  if(similar&&!similar.lines?.length&&item.lines?.length)similar.lines=item.lines;
   keys.set(item.key,similar?.key??item.key);
   if(!similar)kept.push(item);
  }
@@ -57,32 +59,51 @@ function clearHeroMask(ir){
  for(const t of ir.typography)if(ids.has(t.maskId))t.maskId='';
  for(const e of ir.spatialElements)if(e.id==='subject'||e.id==='headline')e.overlapRules=e.overlapRules.filter(x=>x!==(e.id==='subject'?'headline':'subject'));
 }
-function setObservedMask(ir,hero,title,heroBox,titleBox,mapping,observations){
- const mask=observations.occlusions.find(o=>o.front===hero.key&&o.back===title.key);
- const front=ir.layerGraph.find(l=>l.id==='subject'),back=ir.layerGraph.find(l=>l.id==='layer-headline');
- if(!front||!back)return false;
- const actualOverlap=intersect(heroBox,titleBox),cover=area(actualOverlap)/area(titleBox);
- if(!area(actualOverlap))return true;
- if(!mask||cover>ir.qualityRules.maxHeadlineOcclusion+.00001||front.zIndex<=back.zIndex)return false;
+function setObservedMask(ir,frontLayer,backLayer,frontBox,backBox,mapping,mask){
+ if(!frontLayer||!backLayer||frontLayer.zIndex<=backLayer.zIndex||!mask)return false;
+ const actualOverlap=intersect(frontBox,backBox);
+ if(!area(actualOverlap))return false;
  const box=intersect(relative(mask.box,mapping),actualOverlap);
- if(box.width<.001||box.height<.001||area(box)/area(titleBox)>ir.qualityRules.maxHeadlineOcclusion)return false;
- const id='visual-subject-mask';
+ const size=area(backBox), limit=ir.qualityRules.maxHeadlineOcclusion;
+ if(box.width<.001||box.height<.001||area(box)/size>limit)return false;
+ const typography=ir.typography.find(t=>t.elementId===backBox.id);
+ if(!typography)return false;
+ if(mask.line!==undefined){
+  if(mask.line<1||mask.line>typography.lines)return false;
+  const h=backBox.height/typography.lines;
+  const row={x:backBox.x,y:backBox.y+(mask.line-1)*h,width:backBox.width,height:h};
+  if(area(intersect(box,row))/area(box)<.84||area(box)/area(row)>.42)return false;
+ }
+ const prior=ir.occlusion.filter(o=>o.backLayer===backLayer.id).reduce((s,o)=>s+o.maxCoverage,0);
+ const maxCoverage=round(area(box)/size);
+ if(prior+maxCoverage>limit+.000001)return false;
+ const id=frontLayer.id==='subject'?'visual-subject-mask':frontLayer.id+'-mask'+(mask.line?'-line-'+mask.line:'');
  const canvasBox=Object.fromEntries(Object.entries(box).map(([k,v])=>[k,round(v)]));
- const maxCoverage=round(area(box)/area(titleBox));
- ir.masks.push({id,fromLayer:front.id,toLayer:back.id,type:mask.kind,area:canvasBox,maxCoverage});
- ir.occlusion.push({frontLayer:front.id,backLayer:back.id,maskId:id,maxCoverage});
- front.occludes.push(back.id);front.dependsOn.push(back.id);front.maskIds.push(id);
- ir.spatialElements.find(e=>e.id==='subject').overlapRules.push('headline');
- ir.spatialElements.find(e=>e.id==='headline').overlapRules.push('subject');
- ir.typography.find(t=>t.elementId==='headline').maskId=id;
+ ir.masks.push({id,fromLayer:frontLayer.id,toLayer:backLayer.id,type:mask.kind,area:canvasBox,maxCoverage,...(mask.line!==undefined?{line:mask.line}:{})});
+ ir.occlusion.push({frontLayer:frontLayer.id,backLayer:backLayer.id,maskId:id,maxCoverage});
+ if(!frontLayer.occludes.includes(backLayer.id))frontLayer.occludes.push(backLayer.id);if(!frontLayer.dependsOn.includes(backLayer.id))frontLayer.dependsOn.push(backLayer.id);frontLayer.maskIds.push(id);
+ if(!frontBox.overlapRules.includes(backBox.id))frontBox.overlapRules.push(backBox.id);if(!backBox.overlapRules.includes(frontBox.id))backBox.overlapRules.push(frontBox.id);
+ if(!typography.maskId)typography.maskId=id;
  ir.provenance.push({path:'/masks/'+id,source:'ai-estimate',detail:'Recouvrement proposé d’après '+mask.zone+'. Ce n’est pas un masque de pixels.'});
  return true;
+}
+export function referenceLineBreaks(text,lines){
+ if(typeof text!=='string'||text.includes('\n')||!Array.isArray(lines)||lines.length<2||lines.length>12)return null;
+ let offset=0;const cuts=[];
+ for(const [i,chunk] of lines.entries()){
+  const segment=typeof chunk==='string'?chunk.trim():'';
+  if(!segment)return null;
+  if(i>0){while(text[offset]===' '||text[offset]==='\t')offset++;if(offset>=text.length)return null;cuts.push(offset)}
+  if(text.slice(offset,offset+segment.length).toLocaleLowerCase()!==segment.toLocaleLowerCase())return null;
+  offset+=segment.length;
+ }
+ return text.slice(offset).trim()?null:cuts;
 }
 function insertion(ir,element,index,mapping){
  const id='visual-decor-'+index,eb=relative(element.box,mapping),isForeground=element.role==='foreground',shadow=element.role==='contact-shadow';
  const z=shadow?320+index:isForeground?760+index:120+index;
  const group=isForeground?'foreground':'midground';
- ir.spatialElements.push({id,type:shadow?'effect':'shape',role:shadow?'effect':'shape',...eb,anchor:'top-left',rotation:0,zIndex:z,alignment:'center',boundingBox:eb,safeArea:true,margins:0,visibleArea:1,overlapRules:[]});
+ ir.spatialElements.push({id,type:shadow?'effect':'shape',role:shadow?'effect':'shape',...eb,anchor:'top-left',rotation:element.rotation??0,zIndex:z,alignment:'center',boundingBox:eb,...(element.object?{objectKind:canonicalObject(element.object)}:{}),safeArea:true,margins:0,visibleArea:1,overlapRules:[]});
  ir.layerGraph.push({id,type:shadow?'contact-shadow':isForeground?'foreground':'vector-shape',elementId:id,zIndex:z,group,dependsOn:['background'],effectIds:[],blend:shadow?'multiply':'normal',opacity:shadow?.25:1,maskIds:[],occludes:[]});
 }
 export function visualReportToDesignIR(base,report,{locks={}}={}){
@@ -107,17 +128,44 @@ export function visualReportToDesignIR(base,report,{locks={}}={}){
   if(inspectDesignIR(next,{expectedContent:base.content}).some(i=>i.severity==='error'))return false;
   ir=next;applied+=amount;return true;
  };
- if(compositionWeight>0&&(hero||title)){
-  const next=structuredClone(ir);
-  const H=next.spatialElements.find(x=>x.role==='subject'),T=next.spatialElements.find(x=>x.role==='headline');
+ const typeWeight=locks.typography?0:(weights.typography??1);
+ if(typeWeight>=.5&&title?.lines?.length&&!ir.typography.find(t=>t.role==='headline')?.lineBreaks?.length){
+  const next=structuredClone(ir), t=next.typography.find(x=>x.role==='headline');
+  const cuts=t&&referenceLineBreaks(t.text,title.lines);
+  if(cuts?.length){
+   t.lineBreaks=cuts;t.lines=cuts.length+1;
+   next.provenance.push({path:'/typography/'+t.id+'/lineBreaks',source:'ai-estimate',detail:'Disposition en lignes observée ; les caractères du texte exact restent inchangés.'});
+   if(!tryNext(next,1))notices.push('Les lignes de référence ne peuvent pas être appliquées à ce titre.');
+  }else notices.push('Césures de référence non appliquées : les lignes observées ne correspondent pas au texte exact.');
+ }
+ function tryPlacement(useHero,useTitle){
+  const next=structuredClone(ir),H=next.spatialElements.find(x=>x.role==='subject'),T=next.spatialElements.find(x=>x.role==='headline');
   let count=0;
-  if(hero&&H){put(next,H,hero);count++}
-  if(title&&T){put(next,T,title);count++}
-  if(count){
-   clearHeroMask(next);
-   const overlap=H&&T&&area(intersect(H,T));
-   const hasValidMask=!overlap||(layerWeight>=.5&&hero&&title&&setObservedMask(next,hero,title,H,T,mapping,observations));
-   if(!hasValidMask||!tryNext(next,count))notices.push('Cadres sujet/titre ignorés : recouvrement non confirmé ou mise en page incompatible.');
+  if(useHero&&H){put(next,H,hero);count++}
+  if(useTitle&&T){put(next,T,title);count++}
+  if(!count)return false;
+  clearHeroMask(next);
+  const overlap=H&&T&&area(intersect(H,T));
+  if(overlap){
+   const found=useHero&&useTitle&&observations.occlusions.find(o=>o.front===hero.key&&o.back===title.key);
+   if(found&&layerWeight>=.5){
+    if(!setObservedMask(next,next.layerGraph.find(l=>l.id==='subject'),next.layerGraph.find(l=>l.id==='layer-headline'),H,T,mapping,found))return false;
+   }else if(useTitle&&!useHero&&(hero?.object||observations.elements.some(e=>e.role==='foreground'&&e.object==='phone'))){
+    // Refit only the generic, unmeasured hero placeholder; an observed hero is never moved silently.
+    const right=mapping.x+mapping.width-(T.x+T.width)-.02;
+    const bottom=mapping.y+mapping.height-(T.y+T.height)-.02;
+    if(right>=.22){H.x=round(T.x+T.width+.02);H.width=round(Math.min(H.width,right));}
+    else if(bottom>=.22){H.y=round(T.y+T.height+.02);H.height=round(Math.min(H.height,bottom));}
+    else return false;
+   }else return false;
+  }
+  return tryNext(next,count);
+ }
+ if(compositionWeight>0&&(hero||title)){
+  if(!tryPlacement(!!hero,!!title)){
+   const acceptedTitle=title&&tryPlacement(false,true);
+   const acceptedHero=hero&&tryPlacement(true,false);
+   if(!acceptedTitle||hero&&!acceptedHero)notices.push('Une partie des cadres sujet/titre a été ignorée : recouvrement non confirmé ou mise en page incompatible.');
   }
  }
  if(compositionWeight>0&&sub&&itemByRole('subtitle')){
@@ -129,11 +177,23 @@ export function visualReportToDesignIR(base,report,{locks={}}={}){
  const occupied=ir.spatialElements.filter(e=>e.type==='text');
  for(const [i,e] of deco.entries()){
   const box=relative(e.box,mapping);
-  if(e.role==='foreground'&&occupied.some(t=>area(intersect(box,t))/area(t)>.02)){notices.push('Premier plan ignoré près d’un texte prioritaire.');continue;}
   if(e.role==='contact-shadow'&&ir.layerGraph.some(l=>l.type==='contact-shadow'))continue;
   const next=structuredClone(ir);
-  insertion(next,e,i+1,mapping);
-  next.provenance.push({path:'/layerGraph/visual-decor-'+(i+1),source:'ai-estimate',detail:'Plan proposé d’après '+e.zone+'.'});
+  const repeated=e.object&&next.spatialElements.some(x=>x.objectKind===canonicalObject(e.object)&&overlapRatio(x,box)>.88);
+  if(repeated)continue;
+  let suffix=i+1;while(next.spatialElements.some(x=>x.id==='visual-decor-'+suffix))suffix++;
+  insertion(next,e,suffix,mapping);
+  const layerId='visual-decor-'+suffix;
+  if(e.role==='foreground'&&occupied.some(t=>area(intersect(box,t))/area(t)>.02)){
+   const front=next.layerGraph.find(l=>l.id===layerId),frontBox=next.spatialElements.find(x=>x.id===layerId);
+   const headline=next.spatialElements.find(x=>x.role==='headline');
+   const hasOtherText=occupied.some(t=>t.role!=='headline'&&area(intersect(box,t))/area(t)>.02);
+   const relations=title?observations.occlusions.filter(o=>o.front===e.key&&o.back===title.key):[];
+   if(hasOtherText||!headline||!relations.length||!relations.every(relation=>setObservedMask(next,front,next.layerGraph.find(l=>l.id==='layer-headline'),frontBox,headline,mapping,relation))){
+    notices.push('Premier plan ignoré près d’un texte prioritaire : aucun masque compatible confirmé.');continue;
+   }
+  }
+  next.provenance.push({path:'/layerGraph/'+layerId,source:'ai-estimate',detail:'Plan proposé d’après '+e.zone+'.'});
   if(!tryNext(next,1))notices.push('Un élément secondaire n’a pas pu être intégré.');
  }
  if(applied){

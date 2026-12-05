@@ -1,3 +1,4 @@
+import {textLayout} from './design-text-layout.mjs';
 import {schemaIssues} from './design-ir-schema.mjs';
 import {contrast,deriveDesignIR,normalizeCanvas} from './design-ir.mjs';
 
@@ -57,6 +58,10 @@ export function inspectDesignIR(ir,{expectedContent}={}){
   const e=elements.get(t.elementId),c=contents.get(t.contentId);
   if(!e||e.type!=='text'||!c||mappings.get(t.contentId)!==t.elementId||!order.includes(t.elementId))bad('typography-reference','Correspondance typographique incomplète : '+t.id,'/typography');
   if(c?.exact&&(c.text!==t.text||t.transformation!=='none'))bad('exact-text','Le texte exact ne peut pas être changé : '+t.id,'/typography');
+  if(t.lineBreaks?.length){
+   const layout=textLayout(t.text,t.lineBreaks);
+   if(layout.error||layout.lines.length!==t.lines)bad('type-line-layout',layout.error??'Le nombre de lignes ne correspond pas aux sauts imposés : '+t.id,'/typography/'+t.id+'/lineBreaks');
+  }
   if(ir.constraints.strictPalette&&!ir.palette.some(p=>p.hex.toUpperCase()===t.color.toUpperCase()))bad('palette-conflict','Couleur hors palette imposée : '+t.id,'/typography');
   const ratio=contrast(bg,t.color);
   if(ratio<ir.qualityRules.minTextContrast)bad('text-contrast','Contraste insuffisant '+ratio.toFixed(2)+':1 pour '+t.id+' (sur fond de référence).','/typography');
@@ -70,13 +75,24 @@ export function inspectDesignIR(ir,{expectedContent}={}){
   if(!f||!b||f.zIndex<=b.zIndex)bad('mask-order','Masque à relation de calques invalide : '+m.id,'/masks');
   if(!contained(m.area,full))bad('mask-bounds','Zone de masque hors canevas : '+m.id,'/masks');
  }
+ const headlineCoverage=new Map();
  for(const o of ir.occlusion){
   const f=layers.get(o.frontLayer),b=layers.get(o.backLayer),m=masks.get(o.maskId);
   const fE=elements.get(f?.elementId), bE=elements.get(b?.elementId);
   if(!f||!b||!m||f.zIndex<=b.zIndex||m.fromLayer!==o.frontLayer||m.toLayer!==o.backLayer||!f.maskIds.includes(o.maskId)||!f.occludes.includes(o.backLayer)||!fE?.overlapRules.includes(bE?.id)){bad('occlusion-order','Relation d’occultation invalide.','/occlusion');continue}
+  if(m.line!==undefined){
+   const type=[...texts.values()].find(x=>x.elementId===b.elementId);
+   if(!type||m.line>type.lines)bad('mask-line','Le masque ne désigne pas une ligne de texte existante.','/occlusion');
+   else{
+    const height=bE.height/type.lines;
+    const row={x:bE.x,y:bE.y+(m.line-1)*height,width:bE.width,height};
+    if(overlap(m.area,row)<.84*area(m.area)||area(m.area)>.42*area(row))bad('mask-line','La zone ne correspond pas à une occultation limitée de la ligne indiquée.','/occlusion');
+   }
+  }
   if(b.type==='main-typography'&&fE&&bE){
    if(!overlap(fE,bE)||!contained(m.area,fE)||!contained(m.area,bE))bad('occlusion-geometry','Le masque doit être dans l’intersection sujet–titre.','/occlusion');
-   if(Math.max(o.maxCoverage,m.maxCoverage,overlap(m.area,bE)/area(bE))>ir.qualityRules.maxHeadlineOcclusion+1e-5)bad('headline-occlusion','Part masquée du titre trop importante.','/occlusion');
+   const amount=(headlineCoverage.get(b.id)??0)+Math.max(o.maxCoverage,m.maxCoverage,overlap(m.area,bE)/area(bE));
+   headlineCoverage.set(b.id,amount);if(amount>ir.qualityRules.maxHeadlineOcclusion+1e-5)bad('headline-occlusion','Part masquée cumulée du titre trop importante.','/occlusion');
   }
  }
  return errors;
@@ -86,9 +102,15 @@ const pc=n=>+(n*100).toFixed(2);
 const sorted=ir=>[...ir.layerGraph].sort((a,b)=>a.zIndex-b.zIndex||a.id.localeCompare(b.id,'en'));
 export function schematicSVG(ir){
  const {width:w,height:h}=ir.canvas, elements=new Map(ir.spatialElements.map(e=>[e.id,e])),bg=ir.palette[0].hex,fg=ir.palette.find(x=>x.role==='text')?.hex??ir.palette[1].hex;
+ const textByElement=new Map(ir.typography.map(t=>[t.elementId,t]));
  const boxes=sorted(ir).filter(l=>!['background','finishing','optical-effect'].includes(l.type)).map(l=>{
   const {x,y,width,height,rotation,role}=elements.get(l.elementId),px=x*w,py=y*h,pw=width*w,ph=height*h;
-  return '<g transform="rotate('+rotation+' '+(px+pw/2)+' '+(py+ph/2)+')"><rect x="'+px+'" y="'+py+'" width="'+pw+'" height="'+ph+'" fill="'+fg+'" fill-opacity=".08" stroke="'+fg+'" stroke-width="2"/><text x="'+(px+8)+'" y="'+(py+22)+'" fill="'+fg+'" font-family="sans-serif" font-size="20">'+esc(role)+'</text></g>';
+  const t=textByElement.get(l.elementId);
+  const lines=t?.lineBreaks?.length ? textLayout(t.text,t.lineBreaks).lines : null;
+  const presentation=lines ? (()=>{const x=t.alignment==='left'?px+8:t.alignment==='right'?px+pw-8:px+pw/2, anchor=t.alignment==='left'?'start':t.alignment==='right'?'end':'middle';
+   return '<text xml:space="preserve" text-anchor="'+anchor+'" fill="'+t.color+'" font-family="sans-serif" font-size="'+t.pixelSize+'" font-weight="'+t.weight+'" letter-spacing="'+(t.tracking*t.pixelSize)+'">'+lines.map((line,i)=>'<tspan x="'+x+'" y="'+(py+t.pixelSize+i*t.pixelSize*t.leading)+'">'+esc(line)+'</tspan>').join('')+'</text>';
+  })() : '<text x="'+(px+8)+'" y="'+(py+22)+'" fill="'+fg+'" font-family="sans-serif" font-size="20">'+esc(role)+'</text>';
+  return '<g transform="rotate('+rotation+' '+(px+pw/2)+' '+(py+ph/2)+')"><rect x="'+px+'" y="'+py+'" width="'+pw+'" height="'+ph+'" fill="'+fg+'" fill-opacity=".08" stroke="'+fg+'" stroke-width="2"/>'+presentation+'</g>';
  });
  return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+w+' '+h+'" role="img"><title>Maquette structurelle DesignIR</title><rect width="'+w+'" height="'+h+'" fill="'+bg+'"/>'+boxes.join('')+'</svg>';
 }
@@ -98,8 +120,8 @@ export function compileDesignIR(ir,options={}){
  if(!valid)return {valid,issues,outputs:null};
  const layers=sorted(ir);
  const specs={
-  texts:ir.typography.map(t=>'« '+JSON.stringify(t.text)+' » ; rôle '+t.role+' ; '+t.family+' / '+t.widthClass+' ; graisse '+t.weight+' ; '+t.pixelSize+' px indicatifs ; '+t.lines+' ligne(s) ; approche '+t.tracking+' em ; interligne '+t.leading+' ; '+t.color+' ; '+t.alignment+'.'),
-  spatial:ir.spatialElements.filter(e=>e.type!=='effect'&&e.type!=='background').map(e=>e.role+' : x '+pc(e.x)+' %, y '+pc(e.y)+' %, largeur '+pc(e.width)+' %, hauteur '+pc(e.height)+' %, rotation '+e.rotation+'°'),
+  texts:ir.typography.map(t=>'« '+JSON.stringify(t.text)+' » ; rôle '+t.role+' ; '+t.family+' / '+t.widthClass+' ; graisse '+t.weight+' ; '+t.pixelSize+' px indicatifs ; '+t.lines+' ligne(s) ; approche '+t.tracking+' em ; interligne '+t.leading+' ; '+t.color+' ; '+t.alignment+'.'+(t.lineBreaks?.length?' Retours de composition obligatoires, sans modifier le texte source : '+textLayout(t.text,t.lineBreaks).lines.map((line,i)=>'ligne '+(i+1)+' '+JSON.stringify(line)).join(' ; ')+'.':'')),
+  spatial:ir.spatialElements.filter(e=>e.type!=='effect'&&e.type!=='background').map(e=>e.role+(e.objectKind?' ['+e.objectKind+']':'')+' : x '+pc(e.x)+' %, y '+pc(e.y)+' %, largeur '+pc(e.width)+' %, hauteur '+pc(e.height)+' %, rotation '+e.rotation+'°'),
   effects:ir.opticalEffects.map(e=>e.type+' : '+e.plane+', x '+pc(e.position.x)+' %, y '+pc(e.position.y)+' %, étendue '+pc(e.extent)+' %, intensité '+pc(e.intensity)+' %, opacité '+pc(e.opacity)+' %, '+e.blend+', '+e.direction+'°, '+e.color+' ('+e.purpose+')'),
   optical:ir.depth.map(p=>p.plane+' : netteté '+pc(p.sharpness)+' %, flou '+pc(p.blur)+' %, contraste '+pc(p.contrast)+' %, saturation '+pc(p.saturation)+' %'),
   occlusion:ir.occlusion.map(o=>o.frontLayer+' devant '+o.backLayer+' par masque '+maskspec(ir,o.maskId)+' ; maximum '+pc(o.maxCoverage)+' % du titre.'),
@@ -119,10 +141,10 @@ export function compileDesignIR(ir,options={}){
  const language=ir.project.language;
  const natural=['Affiche '+ir.canvas.ratio+' ; texte en '+language+'.',brief,'Garder le sujet net et respecter les zones de sécurité. N’imprimer ni explications ni informations absentes.'].join('\n');
  const command=['/'+ir.project.command,'--engine design-ir-'+ir.schemaVersion,'--format '+ir.canvas.ratio,'--language '+language,'--quality '+ir.project.quality,'--intent '+ir.intent.kind,'--style '+safeHeading(ir.artDirection.style),'--support '+ir.project.support,...(ir.referencePolicy.id?['--reference '+safeHeading(ir.referencePolicy.id)]:[]),'--palette '+ir.palette.map(x=>x.hex).join(', '),...(ir.opticalEffects.length?['--overlays '+ir.opticalEffects.map(x=>x.type).join(', ')]:[]),'',brief,'Plans (estimations) :',...specs.optical,'Préserver les textes exacts ; ne pas imprimer les instructions ni ajouter de données absentes.'].join('\n');
- const photoshop=['Maquette Photoshop '+ir.canvas.ratio+' ('+ir.canvas.width+' × '+ir.canvas.height+' px). Ordre du fond vers l’avant :',...layers.map(l=>l.zIndex+' · '+l.type+' · '+l.id+' · '+l.group+' · '+l.blend+' · opacité '+pc(l.opacity)+' %'+(l.dependsOn.length?' · dépend de '+l.dependsOn.join(', '):'')),...specs.spatial,...specs.occlusion,...specs.effects,'Les masques sont des intentions structurelles, pas des calques extraits.'].join('\n');
+ const photoshop=['Maquette Photoshop '+ir.canvas.ratio+' ('+ir.canvas.width+' × '+ir.canvas.height+' px). Ordre du fond vers l’avant :',...layers.map(l=>l.zIndex+' · '+l.type+' · '+l.id+' · '+l.group+' · '+l.blend+' · opacité '+pc(l.opacity)+' %'+(l.dependsOn.length?' · dépend de '+l.dependsOn.join(', '):'')),...(specs.texts.length?['Composition du texte ; le contenu source reste exact :',...specs.texts]:[]),...specs.spatial,...specs.occlusion,...specs.effects,'Les masques sont des intentions structurelles, pas des calques extraits.'].join('\n');
  return {valid,issues,outputs:{command,natural,brief,photoshop,json:JSON.stringify(ir,null,2),svg:schematicSVG(ir)}};
 }
-function maskspec(ir,id){const {type,area}=ir.masks.find(x=>x.id===id);return type+' à '+pc(area.x)+' %, '+pc(area.y)+' % ('+pc(area.width)+' % × '+pc(area.height)+' %)'}
+function maskspec(ir,id){const {type,area,line}=ir.masks.find(x=>x.id===id);return type+(line?' sur la ligne '+line:'')+' à '+pc(area.x)+' %, '+pc(area.y)+' % ('+pc(area.width)+' % × '+pc(area.height)+' %)'}
 export function reconcileDesignIR(input,options={}){
  const before=inspectDesignIR(input,options);
  if(before.some(i=>i.code==='schema'))return {ir:input,...compileDesignIR(input,options),repairs:[]};
