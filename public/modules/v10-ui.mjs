@@ -333,7 +333,29 @@ function initBrandAndCampaign() {
   }
 }
 
-// Overview dashboard stats
+// Overview dashboard stats & Collections
+function initCollections() {
+  const createBtn = $('v10CollectionCreate');
+  const listRoot = $('v10CollectionList');
+  if (!createBtn || !listRoot) return;
+  let collections = [];
+  const render = () => {
+    listRoot.replaceChildren(...collections.map((c) => el('span', `${c.name} (${(c.items || []).length})`, 'v10-badge')));
+  };
+  v10Api('collections').then((rows) => {
+    if (Array.isArray(rows)) { collections = rows; render(); }
+  }).catch(() => {});
+  createBtn.onclick = async () => {
+    const name = $('v10CollectionName')?.value.trim();
+    if (!name) return;
+    const col = { id: 'col_' + Date.now().toString(36), name, items: [] };
+    collections.unshift(col);
+    render();
+    if ($('v10CollectionName')) $('v10CollectionName').value = '';
+    try { await v10Api('collections', 'PUT', col.id, col); } catch { /* safe */ }
+  };
+}
+
 function initOverview() {
   const btn = $('v10RefreshOverview');
   const refreshOverview = () => {
@@ -388,4 +410,5 @@ initVisualDna();
 initKnowledgeBase();
 initQualityControl();
 initBrandAndCampaign();
+initCollections();
 initOverview();
