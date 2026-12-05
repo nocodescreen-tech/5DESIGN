@@ -90,3 +90,10 @@ test('HTTP route rejects anonymous and cross-origin, keeps measurable evidence i
  assert.equal(calls,1);
  assert.doesNotMatch(JSON.stringify(result),/data:image|test-only-key/);
 });
+
+test('vision JSON parser accepts fenced structured evidence and optional suggestions',()=>{
+ const text='Analyse du visuel :\n```json\n{"findings":[{"area":"typography","severity":"warning","detail":"Titre partiellement masqué."}]}\n```';
+ const [r]=parseRenderedReview(text);
+ assert.equal(r.area,'typography');
+ assert.equal(r.suggestion,'');
+});
