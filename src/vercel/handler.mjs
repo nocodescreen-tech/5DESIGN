@@ -7,17 +7,20 @@ import { createDbClient, safeDbFailure, listDomainEntities, upsertDomainEntity, 
 import { isValidId, validateReferencePayload, validateDataImage, validateBinaryImage, containsBase64Image } from '../validation/validators.mjs';
 import { retrieveRelevantKnowledge } from '../../public/modules/knowledge-base.mjs';
 import { executeOrchestration } from '../services/orchestrator.mjs';
+import { extractClientInfo, checkIpRateLimit, hasSuspiciousPath, logSecurityEvent } from '../security/audit.mjs';
 
 const dbClient = createDbClient;
 const V10_DOMAINS = new Set(['collections', 'visual_reports', 'visual_dna', 'knowledge', 'conversations', 'context_summaries', 'brands', 'campaigns', 'quality_reviews', 'research_sessions', 'creative_preferences']);
 const aiLimits=new Map();
 function allowAI(id,path){const now=Date.now();for(const [k,v] of aiLimits)if(v.until<=now)aiLimits.delete(k);const k=id+':'+path,v=aiLimits.get(k)||{n:0,until:now+60000};if(v.n>=(path.endsWith('/lab')?6:path.endsWith('/compress')?3:path.endsWith('/chat')?8:path.endsWith('/generate')?3:1)||aiLimits.size>5000)return false;v.n++;aiLimits.set(k,v);return true}
 const ns=new Set(['projects','references','favorites']);
-const headers={'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY'};
+const headers={'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Strict-Transport-Security':'max-age=63072000; includeSubDomains; preload','Permissions-Policy':'camera=(), microphone=(), geolocation=(), payment=(), usb=()','X-Permitted-Cross-Domain-Policies':'none','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8',...extra}});
 async function boundedBody(req,max=128*1024){const reader=req.body?.getReader();if(!reader)throw Error('JSON requis');let length=0;const decoder=new TextDecoder();let text='';while(true){const {value,done}=await reader.read();if(done)break;length+=value.byteLength;if(length>max){await reader.cancel();throw Error('Requête trop grande');}text+=decoder.decode(value,{stream:true});}return JSON.parse(text+decoder.decode());}
 export default { async fetch(req,env){
  const u=new URL(req.url),p=u.pathname;
+ const client=extractClientInfo(req);
+ if(hasSuspiciousPath(p)||hasSuspiciousPath(req.url)){logSecurityEvent('PATH_TRAVERSAL_BLOCK',req,{status:400});return json({error:'Chemin invalide'},400);}
  if(p.startsWith('/auth/'))return authRoute(req);
  const publicStaticRoutes=new Set(['/style.css','/app.mjs','/engine.mjs','/login.css','/login.mjs','/login']);
  if(p==='/health'&&req.method==='GET')return json({ok:true,service:'5design',version:'10.0.0-alpha',auth:'supabase',storage:'postgresql'});
@@ -26,17 +29,21 @@ export default { async fetch(req,env){
   if(!['GET','HEAD'].includes(req.method))return json({error:'Méthode non autorisée'},405);
   const a=assets[p==='/login'?'/login.html':p==='/'?'/index.html':p];return a?new Response(req.method==='HEAD'?null:a[1],{headers:{...headers,'Content-Type':a[0]}}):json({error:'Fichier absent'},404);
  }
+ if(p.startsWith('/api/')){
+  const ipLimit=checkIpRateLimit(client.ip,'api',120,60000);
+  if(!ipLimit.allowed){logSecurityEvent('RATE_LIMIT_IP',req,{status:429});return json({error:'Trop de requêtes depuis cette adresse IP.'},429);}
+ }
  const user=await currentUser(req);
- if(!user)return json({error:'Session expirée'},401);
+ if(!user){logSecurityEvent('UNAUTHORIZED_ACCESS',req,{status:401});return json({error:'Session expirée'},401);}
  if(p.startsWith('/api/ai/')){
   if(req.method!=='POST')return json({error:'Méthode non autorisée'},405);
-  if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin)return json({error:'Origine interdite'},403);
+  if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin){logSecurityEvent('CSRF_BLOCK',req,{userId:user.id,status:403});return json({error:'Origine interdite'},403);}
   if(!req.headers.get('content-type')?.startsWith('application/json'))return json({error:'JSON requis'},415);
   let body;try{body=await boundedBody(req,p==='/api/ai/compare'?300*1024:128*1024)}catch{return json({error:'JSON invalide'},400)}
   const allowed=String(process.env.NVIDIA_ALLOWED_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(allowed.length&&!allowed.includes(String(user.email||'').toLowerCase()))return json({error:'Accès IA non autorisé'},403);
   const perMin=p.endsWith('/lab')?6:p.endsWith('/compress')?3:p.endsWith('/chat')?8:p.endsWith('/generate')?3:2;
-  if(!allowAI(user.id,p))return json({error:'Limite temporaire de requêtes IA'},429);
+  if(!allowAI(user.id,p)){logSecurityEvent('RATE_LIMIT_AI',req,{userId:user.id,status:429,reason:'memory'});return json({error:'Limite temporaire de requêtes IA'},429);}
   try{
    const distLimit=await checkDistributedRateLimit(dbClient(token(req)),user.id,p,perMin).catch(()=>({allowed:true}));
    if(!distLimit.allowed)return json({error:'Limite distribuée de requêtes IA atteinte'},429);
@@ -85,7 +92,7 @@ export default { async fetch(req,env){
  if(p==='/catalog.json'&&req.method==='GET'){const r=await db('design_catalog',{select:'body',version:'eq.4.1',limit:'1'});return r.length?json(r[0].body):json({error:'Catalogue absent'},503)}
  if(p==='/api/v10/templates/import'){
   if(req.method!=='POST')return json({error:'Méthode non autorisée'},405);
-  if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin)return json({error:'Origine interdite'},403);
+  if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin){logSecurityEvent('CSRF_BLOCK',req,{userId:user.id,status:403});return json({error:'Origine interdite'},403);}
   if(!req.headers.get('content-type')?.startsWith('application/json'))return json({error:'JSON requis'},415);
   let body;try{body=await boundedBody(req,2*1024*1024)}catch{return json({error:'JSON invalide ou trop volumineux'},400)}
   if(!body||!isValidId(body.id)||!body.name||!body.cmd||!body.style||!Array.isArray(body.palette))return json({error:'Référence invalide'},400);
@@ -112,7 +119,7 @@ export default { async fetch(req,env){
    return new Response(file.body,{headers:{...headers,'Content-Type':safeType,'Cache-Control':'private, max-age=3600'}});
   }
   if(req.method==='PUT'){
-   if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin)return json({error:'Origine interdite'},403);
+   if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin){logSecurityEvent('CSRF_BLOCK',req,{userId:user.id,status:403});return json({error:'Origine interdite'},403);}
    const bytes=await req.arrayBuffer();
    const check=validateBinaryImage(bytes,req.headers.get('content-type')||'image/webp',2*1024*1024);
    if(!check.ok)return json({error:'Image binaire invalide : '+check.reason},400);
@@ -120,7 +127,7 @@ export default { async fetch(req,env){
    return json({ok:true,...stored,url:'/api/v10/storage/templates/'+encodeURIComponent(tplId)});
   }
   if(req.method==='DELETE'){
-   if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin)return json({error:'Origine interdite'},403);
+   if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin){logSecurityEvent('CSRF_BLOCK',req,{userId:user.id,status:403});return json({error:'Origine interdite'},403);}
    return json(await deleteTemplateBinary(token(req),user.id,tplId));
   }
   return json({error:'Méthode non autorisée'},405);
@@ -131,7 +138,7 @@ export default { async fetch(req,env){
   if(req.method==='GET'&&!id)return json(await listDomainEntities(db,user.id,domain));
   if(!isValidId(id))return json({error:'Identifiant invalide'},400);
   if(!['PUT','DELETE'].includes(req.method))return json({error:'Méthode non autorisée'},405);
-  if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin)return json({error:'Origine interdite'},403);
+  if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin){logSecurityEvent('CSRF_BLOCK',req,{userId:user.id,status:403});return json({error:'Origine interdite'},403);}
   if(req.method==='DELETE'){await deleteDomainEntity(db,user.id,domain,id);return json({ok:true})}
   if(!req.headers.get('content-type')?.startsWith('application/json'))return json({error:'JSON requis'},415);
   let body;try{body=await boundedBody(req,512*1024)}catch{return json({error:'JSON invalide ou trop volumineux'},400)}

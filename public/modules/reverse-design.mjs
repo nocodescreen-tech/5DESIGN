@@ -24,7 +24,7 @@ export function buildEstimatedLayerTree(report = {}, mode = 'content_adaptation'
   const layers = [
     {
       order: 1,
-      name: '01 — Background',
+      name: '01 — Fond & atmosphère',
       role: 'Fond principal et atmosphère de base',
       position: { x: 0, y: 0 },
       dimensions: { w, h },
@@ -37,7 +37,7 @@ export function buildEstimatedLayerTree(report = {}, mode = 'content_adaptation'
     },
     {
       order: 2,
-      name: '02 — Background adjustment',
+      name: '02 — Ajustement du fond',
       role: 'Correction tonale et vignette de profondeur',
       position: { x: 0, y: 0 },
       dimensions: { w, h },
@@ -50,7 +50,7 @@ export function buildEstimatedLayerTree(report = {}, mode = 'content_adaptation'
     },
     {
       order: 3,
-      name: '03 — Textures & Paper',
+      name: '03 — Textures & papier',
       role: 'Matière de fond (grain, papier ou trame)',
       position: { x: 0, y: 0 },
       dimensions: { w, h },
@@ -68,7 +68,7 @@ export function buildEstimatedLayerTree(report = {}, mode = 'content_adaptation'
     layers.push(
       {
         order: nextOrder++,
-        name: '04 — Main subject',
+        name: '04 — Sujet principal',
         role: 'Sujet photographique principal détouré',
         position: { x: Math.round(w * 0.15), y: Math.round(h * 0.18) },
         dimensions: { w: Math.round(w * 0.7), h: Math.round(h * 0.65) },
@@ -81,7 +81,7 @@ export function buildEstimatedLayerTree(report = {}, mode = 'content_adaptation'
       },
       {
         order: nextOrder++,
-        name: '05 — Contact shadows',
+        name: '05 — Ombres de contact',
         role: 'Ombres de contact et ancrage au sol/fond',
         position: { x: Math.round(w * 0.2), y: Math.round(h * 0.75) },
         dimensions: { w: Math.round(w * 0.6), h: Math.round(h * 0.12) },
@@ -98,7 +98,7 @@ export function buildEstimatedLayerTree(report = {}, mode = 'content_adaptation'
   layers.push(
     {
       order: nextOrder++,
-      name: `0${nextOrder - 1} — Main typography`,
+      name: `0${nextOrder - 1} — Typographie principale`,
       role: 'Titre principal et hiérarchie d’accroche',
       position: { x: Math.round(w * 0.08), y: Math.round(h * 0.08) },
       dimensions: { w: Math.round(w * 0.84), h: Math.round(h * 0.2) },
@@ -111,7 +111,7 @@ export function buildEstimatedLayerTree(report = {}, mode = 'content_adaptation'
     },
     {
       order: nextOrder++,
-      name: `0${nextOrder - 1} — Secondary typography`,
+      name: `0${nextOrder - 1} — Typographie secondaire`,
       role: 'Sous-titre, programme, date/lieu ou mentions',
       position: { x: Math.round(w * 0.08), y: Math.round(h * 0.78) },
       dimensions: { w: Math.round(w * 0.84), h: Math.round(h * 0.14) },
@@ -127,7 +127,7 @@ export function buildEstimatedLayerTree(report = {}, mode = 'content_adaptation'
   if (hasEffects) {
     layers.push({
       order: nextOrder++,
-      name: `0${nextOrder - 1} — Lighting & Optical effects`,
+      name: `0${nextOrder - 1} — Éclairage & effets optiques`,
       role: 'Lueurs localisées, prisme ou flare directionnel',
       position: { x: Math.round(w * 0.1), y: Math.round(h * 0.1) },
       dimensions: { w: Math.round(w * 0.8), h: Math.round(h * 0.8) },
@@ -143,7 +143,7 @@ export function buildEstimatedLayerTree(report = {}, mode = 'content_adaptation'
   layers.push(
     {
       order: nextOrder++,
-      name: `${String(nextOrder - 1).padStart(2, '0')} — Color grading`,
+      name: `${String(nextOrder - 1).padStart(2, '0')} — Étalonnage colorimétrique`,
       role: 'Harmonie colorimétrique globale (Courbes / Gradient Map)',
       position: { x: 0, y: 0 },
       dimensions: { w, h },
@@ -156,7 +156,7 @@ export function buildEstimatedLayerTree(report = {}, mode = 'content_adaptation'
     },
     {
       order: nextOrder++,
-      name: `${String(nextOrder - 1).padStart(2, '0')} — Final sharpening & Export`,
+      name: `${String(nextOrder - 1).padStart(2, '0')} — Accentuation & export final`,
       role: 'Accentuation passe-haut subtile et profil d’export',
       position: { x: 0, y: 0 },
       dimensions: { w, h },
