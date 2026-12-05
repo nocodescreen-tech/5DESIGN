@@ -1,6 +1,7 @@
+import {inspectRenderEvidence} from '../validation/render-review.mjs';
 import { compileDesignIR } from '../../public/modules/design-ir-compiler.mjs';
 import { createHash } from 'node:crypto';
-import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,reviewBrief,reviewDesignIR,creativeChat,creativeStream,validateChat,inspectRegion,compressContext,extractBriefFromMessage} from './nvidia.mjs';
+import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,reviewBrief,reviewDesignIR,reviewRenderedImage,creativeChat,creativeStream,validateChat,inspectRegion,compressContext,extractBriefFromMessage} from './nvidia.mjs';
 import {searchReferences} from './research.mjs';
 import { assets } from './assets.mjs';
 import { authRoute,currentUser,token,hasSession } from './auth.mjs';
@@ -40,7 +41,7 @@ export default { async fetch(req,env){
   if(req.method!=='POST')return json({error:'Méthode non autorisée'},405);
   if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin){logSecurityEvent('CSRF_BLOCK',req,{userId:user.id,status:403});return json({error:'Origine interdite'},403);}
   if(!req.headers.get('content-type')?.startsWith('application/json'))return json({error:'JSON requis'},415);
-  let body;try{body=await boundedBody(req,p==='/api/ai/compare'?300*1024:128*1024)}catch{return json({error:'JSON invalide'},400)}
+  let body;try{body=await boundedBody(req,p==='/api/ai/review-render'?384*1024:p==='/api/ai/compare'?300*1024:128*1024)}catch{return json({error:'JSON invalide'},400)}
   const allowed=String(process.env.NVIDIA_ALLOWED_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(allowed.length&&!allowed.includes(String(user.email||'').toLowerCase()))return json({error:'Accès IA non autorisé'},403);
   const perMin=p.endsWith('/lab')?6:p.endsWith('/compress')?3:p.endsWith('/chat')?8:p.endsWith('/generate')?3:2;
@@ -55,6 +56,17 @@ export default { async fetch(req,env){
    if(p==='/api/ai/concepts'){if(typeof body?.brief!=='string'||body.brief.length<10||body.brief.length>10000)return json({error:'Brief invalide'},400);return json(await concepts(body.brief,undefined,body.mode))}
    if(p==='/api/ai/compare')return json(await compareImages(body?.images));
    if(p==='/api/ai/review-design'){const result=compileDesignIR(body?.ir);if(!result.valid)return json({error:'DesignIR invalide',issues:result.issues},422);const ir=body.ir;return json(await reviewDesignIR({intent:ir.intent,content:ir.content,notes:ir.artDirection.notes,canvas:ir.canvas,command:result.outputs.command}));}
+   if(p==='/api/ai/review-render'){
+    const ir=body?.ir,compiled=compileDesignIR(ir);
+    if(!compiled.valid)return json({error:'DesignIR invalide',issues:compiled.issues},422);
+    let evidence;
+    try{evidence=inspectRenderEvidence(body.image,body.source,ir);}
+    catch(e){if(['INVALID_RENDER_IMAGE','INVALID_RENDER_MEASUREMENTS'].includes(e.message))return json({error:e.message},400);throw e;}
+    try{
+     const {findings,...visual}=await reviewRenderedImage(body.image,ir);
+     return json({...evidence,findings:[...evidence.findings,...findings],visual});
+    }catch(e){return json({...evidence,visual:{status:'unavailable',error:safe(e)}});}
+   }
    if(p==='/api/ai/review'){if(typeof body?.original!=='string'||typeof body?.command!=='string'||body.original.length>12000||body.command.length>24000)return json({error:'Brief invalide'},400);return json(await reviewBrief(body.original,body.command))}
    if(p==='/api/ai/research')return json(await searchReferences(body?.query));
    if(p==='/api/ai/lab'){

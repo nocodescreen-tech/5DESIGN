@@ -105,9 +105,17 @@ export function compileDesignIR(ir,options={}){
   occlusion:ir.occlusion.map(o=>o.frontLayer+' devant '+o.backLayer+' par masque '+maskspec(ir,o.maskId)+' ; maximum '+pc(o.maxCoverage)+' % du titre.'),
  };
  const palette=ir.palette.map(c=>c.hex+' ('+c.role+', '+pc(c.weight)+' %)').join(', ');
- const photo='Photo : '+(ir.photography.mode==='none'?'aucune':ir.photography.mode+' · '+ir.photography.subject+' · '+ir.photography.pose+' · '+ir.photography.expression+' · cadrage '+ir.photography.framing+' · '+ir.photography.angle+' · focale indicative '+ir.photography.focalLengthMm+' mm · détourage '+ir.photography.edgeTreatment)+'.';
- const light='Lumière : '+ir.lighting.type+' ; x '+pc(ir.lighting.position.x)+' %, y '+pc(ir.lighting.position.y)+' %, '+ir.lighting.temperatureK+' K indicatifs.';
- const brief=['Intent : '+ir.intent.kind+'. '+ir.intent.emotion.join(', ')+'.','Direction : '+ir.artDirection.classification+' ; organisation '+ir.composition.strategy+' ; grille '+ir.composition.grid.columns+' × '+ir.composition.grid.rows+'.','Palette : '+palette+'.',photo,light,'Textes à imprimer, aucun autre :',...(specs.texts.length?specs.texts:['Aucun fourni.']),'Composition (coordonnées estimées) :',...specs.spatial,...specs.occlusion,...specs.effects].join('\n');
+ const p=ir.photography,l=ir.lighting;
+ const photo=p.mode==='none'?'Photo : aucune.':p.mode==='preserve'?'Photo : conserver la source autorisée ; ne pas modifier l’identité, la prise de vue ou la lumière de l’image originale.':[
+  'Photo : '+p.subject+' · '+p.pose+' · '+p.expression+' · '+p.framing+' · '+p.angle,
+  'focale '+p.focalLengthMm+' mm et ouverture f/'+p.aperture+' indicatives',
+  'détourage '+p.edgeTreatment,
+  ...(p.skinTexture==='natural'?['texture de peau naturelle']:[]),
+  ...(p.wardrobe?['tenue fournie : '+JSON.stringify(p.wardrobe)]:[]),...(p.accessories.length?['accessoires fournis : '+JSON.stringify(p.accessories)]:[])
+ ].join(' ; ')+'.';
+ const light='Lumière'+(p.mode==='preserve'?' du décor uniquement':'')+' : '+l.type+' ; x '+pc(l.position.x)+' %, y '+pc(l.position.y)+' %, '+l.temperatureK+' K indicatifs ; douceur '+pc(l.softness)+' %, remplissage '+pc(l.fill)+' %, contre-jour '+pc(l.rim)+' %.';
+ const materials=ir.materials.map(m=>m.type+' (rugosité '+pc(m.roughness)+' %, reflets '+pc(m.reflection)+' %)');
+ const brief=['Intent : '+ir.intent.kind+'. '+ir.intent.emotion.join(', ')+'.',...(ir.visualStorytelling.mood.join(',')!==ir.intent.emotion.join(',')?['Ambiance visuelle : '+ir.visualStorytelling.mood.join(', ')+'.']:[]),'Direction : '+ir.artDirection.classification+' ; organisation '+ir.composition.strategy+' ; grille '+ir.composition.grid.columns+' × '+ir.composition.grid.rows+'.','Palette : '+palette+'.',photo,light,...(materials.length?['Matières indicatives : '+materials.join(', ')+'.']:[]),'Textes à imprimer, aucun autre :',...(specs.texts.length?specs.texts:['Aucun fourni.']),'Composition (coordonnées estimées) :',...specs.spatial,...specs.occlusion,...specs.effects].join('\n');
  const language=ir.project.language;
  const natural=['Affiche '+ir.canvas.ratio+' ; texte en '+language+'.',brief,'Garder le sujet net et respecter les zones de sécurité. N’imprimer ni explications ni informations absentes.'].join('\n');
  const command=['/'+ir.project.command,'--engine design-ir-'+ir.schemaVersion,'--format '+ir.canvas.ratio,'--language '+language,'--quality '+ir.project.quality,'--intent '+ir.intent.kind,'--style '+safeHeading(ir.artDirection.style),'--support '+ir.project.support,...(ir.referencePolicy.id?['--reference '+safeHeading(ir.referencePolicy.id)]:[]),'--palette '+ir.palette.map(x=>x.hex).join(', '),...(ir.opticalEffects.length?['--overlays '+ir.opticalEffects.map(x=>x.type).join(', ')]:[]),'',brief,'Plans (estimations) :',...specs.optical,'Préserver les textes exacts ; ne pas imprimer les instructions ni ajouter de données absentes.'].join('\n');

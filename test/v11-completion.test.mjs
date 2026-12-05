@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {buildDesignIR} from '../public/modules/design-ir.mjs';
+import {compileDesignIR} from '../public/modules/design-ir-compiler.mjs';
+import {applyReferenceTraits} from '../public/modules/design-reference-fidelity.mjs';
+const cat=JSON.parse(readFileSync(new URL('../public/catalog.json',import.meta.url)));
+const base=()=>buildDesignIR(cat,{command:'weekendflyer',format:'9:16',typeChoice:'auto',fields:{'Occasion / titre':'Bon week-end'},overlays:['prism','film-grain']});
+test('semantic conflict is resolved in the actual compiler; behind and no-overlap affect geometry',()=>{
+ const source={command:'weekendflyer',format:'9:16',extra:'Format : 9:10. Le sujet derrière le titre. Titre exact : «Bon week-end».'};
+ const ir=buildDesignIR(cat,source),r=compileDesignIR(ir);
+ assert.equal(r.valid,true);
+ assert.equal(ir.canvas.ratio,'9:16');
+ assert.equal(ir.content[0].text,'Bon week-end');
+ assert.ok(r.issues.some(x=>x.code==='ratio-conflict'));
+ assert.equal(ir.occlusion.length,0);
+ assert.ok(ir.layerGraph.find(l=>l.id==='layer-headline').zIndex>ir.layerGraph.find(l=>l.id==='subject').zIndex);
+ const none=buildDesignIR(cat,{...source,extra:'Sans chevauchement. Titre exact : «Bon week-end».'});
+ const [title,photo]=['headline','subject'].map(id=>none.spatialElements.find(e=>e.id===id));
+ assert.ok(photo.y>=title.y+title.height);
+});
+test('reference weights have independent influence and preserve locked settings',()=>{
+ const ir=base();
+ ir.referencePolicy.dimensions={...ir.referencePolicy.dimensions,typography:1,palette:1,effects:1,lighting:1};
+ const report={regions:[{zone:'global',structure:{traits:{typography:{widthClass:'condensed',weight:700},effects:[{type:'prism',intensity:.65}],lighting:{type:'daylight'}}}}],measured:{paletteSample:[{hex:'#EBC009'},{hex:'#442513'},{hex:'#132E40'}]}};
+ const unlocked=applyReferenceTraits(ir,report);
+ assert.equal(unlocked.ir.typography[0].widthClass,'condensed');
+ assert.equal(unlocked.ir.lighting.type,'daylight');
+ assert.equal(unlocked.ir.opticalEffects.find(x=>x.type==='prism').intensity,.65);
+ assert.equal(unlocked.ir.palette[0].hex,'#EBC009');
+ const locked=applyReferenceTraits(ir,report,{locks:{typography:true,palette:true,lighting:true}});
+ assert.deepEqual(locked.changes,['effets']);
+ assert.deepEqual(locked.ir.typography[0],ir.typography[0]);
+ ir.referencePolicy.dimensions.effects=0;
+ assert.deepEqual(applyReferenceTraits(ir,report,{locks:{typography:true,palette:true,lighting:true}}).changes,[]);
+});

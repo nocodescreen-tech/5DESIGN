@@ -2,6 +2,8 @@
  * V11 DesignIR inspector. All edits apply to a detached snapshot. A host
  * validates and recompiles it; set() presents the authoritative document.
  */
+import {measureDesignTypography,typographyMetricIssues} from './design-font-metrics.mjs';
+
 const NS = 'http://www.w3.org/2000/svg';
 const safeHex = value => /^#[0-9a-f]{6}$/i.test(value ?? '');
 const n = (value, fallback = 0) => Number.isFinite(value) ? value : fallback;
@@ -48,6 +50,10 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
   let ir = null, issues = [], selected = '', expert = false, compare = false;
   let undoStack = [], redoStack = [];
   let localError = '';
+  let metricInputs = '', metrics = [];
+  const ownerDocument=host.ownerDocument??globalThis.document;
+  const invalidateFontMetrics=()=>{metricInputs='';if(ir&&root.isConnected)render();};
+  ownerDocument?.fonts?.addEventListener?.('loadingdone',invalidateFontMetrics);
 
   const root = html('section', null, 'v10-card');
   root.setAttribute('aria-label', 'Inspecteur de composition DesignIR');
@@ -266,7 +272,41 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
       if (typeof textNode.tracking==='number') controls.append(numbers('Approche',textNode.tracking,-.15,.5,'any',value=>edit('tracking',value)));
       if (typeof textNode.leading==='number') controls.append(numbers('Interligne',textNode.leading,.65,3,'any',value=>edit('leading',value)));
       if (safeHex(textNode.color)) controls.append(color('Couleur',textNode.color,value=>edit('color',value)));
+      if (Array.isArray(textNode.fontCandidates)) {
+        const fonts=html('input');
+        fonts.type='text';
+        fonts.maxLength=615;
+        fonts.value=textNode.fontCandidates.join(', ');
+        fonts.placeholder='Ex. Inter, Arial';
+        fonts.addEventListener('change',()=>{
+          const candidates=fonts.value.split(',').map(value=>value.trim()).filter(Boolean);
+          if(candidates.length>6||candidates.some(value=>value.length>100)){
+            fonts.setCustomValidity('Saisir au maximum 6 familles de 100 caractères.');
+            fonts.reportValidity();
+            fonts.value=textNode.fontCandidates.join(', ');
+            fonts.setCustomValidity('');
+            return;
+          }
+          edit('fontCandidates',[...new Set(candidates)]);
+        });
+        controls.append(field('Polices candidates',fonts));
+      }
       t.append(controls);
+      const metric=metrics.find(item=>item.id===textNode.id);
+      if(metric){
+        const note=html('div',null,'v10-layer-item');
+        note.append(html('strong','Métriques du navigateur'));
+        if(metric.status==='unavailable') note.append(html('p',metric.reason));
+        else{
+          const candidates=metric.requestedFonts;
+          const fallback=candidates.length?`Polices candidates non détectées (${candidates.join(', ')}). Secours mesuré : ${metric.font}.`:`Aucune police candidate. Secours mesuré : ${metric.font}.`;
+          const label=metric.status==='measured'?`Famille détectée dans ce navigateur : ${metric.font}.`:fallback;
+          note.append(html('p',`${label} ${metric.fontSize} px · largeur ${metric.used.width} / ${metric.box.width} px · hauteur ${metric.used.height} / ${metric.box.height} px · ${metric.lines.length} / ${metric.lineBudget} ligne(s).`));
+          if(metric.widthClassRequested && metric.widthClassRequested!=='standard') note.append(html('small','La chasse étroite ou large est une demande : son rendu dépend des variantes de la famille installée.'));
+          note.append(html('small',' Ce contrôle dépend du navigateur et ne garantit pas le rendu dans Photoshop ou ailleurs.'));
+        }
+        t.append(note);
+      }
       details.append(t);
     }
     const p = html('div',null,'v10-layer-item');
@@ -331,12 +371,18 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
     compareButton.setAttribute('aria-pressed', String(compare));
     const canvas = ir.canvas ?? {};
     summary.textContent = `${canvas.ratio ?? ''} · ${canvas.width ?? '?'} × ${canvas.height ?? '?'} px · Maquette structurelle, non photographique.`;
+    const nextMetricInputs=JSON.stringify([canvas,ir.project?.language,ir.typography,array(ir.spatialElements).map(({id,width,height})=>[id,width,height])]);
+    if(nextMetricInputs!==metricInputs){
+      metricInputs=nextMetricInputs;
+      metrics=measureDesignTypography(ir,{document:ownerDocument});
+    }
     renderPreview();
     renderDetails();
     report.replaceChildren(html('strong','Rapport de validation'));
     const entries = [
       ...(localError ? [{severity:'error',message:localError}] : []),
       ...array(issues),
+      ...typographyMetricIssues(metrics),
       ...array(ir.constraints?.conflicts).filter(entry=>!array(issues).some(item=>item.code===entry.code))
         .map(entry=>({...entry,message:entry.resolution}))
     ];
@@ -352,6 +398,7 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
   }
   render();
   return {
+    destroy() { ownerDocument?.fonts?.removeEventListener?.('loadingdone',invalidateFontMetrics); root.remove(); },
     set(next, nextIssues = [], {resetHistory=false} = {}) {
       if (resetHistory) { undoStack = []; redoStack = []; selected = ''; compare = false; localError = ''; }
       ir = next ? clone(next) : null;

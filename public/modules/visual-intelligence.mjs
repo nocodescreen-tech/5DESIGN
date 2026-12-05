@@ -206,5 +206,6 @@ export function mergeLabRegion(previous, result, bounds) {
   for (const item of previous?.observations || []) observations.set(item.section, item);
   // Cap diagnostic history across repeated deliberate resumes.
   const diagnostics = [...(previous?.diagnostics || []), ...(result.diagnostics || [])].slice(-40);
-  return { ...result, bounds, sections, missingSections, observations: [...observations.values()], diagnostics };
+  const structure=previous?.structure??result.structure;
+  return { ...result, bounds, sections, missingSections, observations: [...observations.values()], diagnostics, ...(structure?{structure}:{}) };
 }
