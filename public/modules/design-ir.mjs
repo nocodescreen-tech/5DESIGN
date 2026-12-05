@@ -1,3 +1,5 @@
+import {resolveBriefSemantics} from './design-brief-semantics.mjs';
+import {buildPhotographyDirection} from './design-photography.mjs';
 import {dimensions,schemaIssues} from './design-ir-schema.mjs';
 import {optionsFor,activeFields,kindFor,visualDirection,creativeProfile,EFFECTS} from '../engine.mjs';
 
@@ -74,7 +76,7 @@ function layer(ir,id,type,elementId,zIndex,group,dependsOn=[],effects=[],blend='
  ir.layerGraph.push({id,type,elementId,zIndex,group,dependsOn,effectIds:effects,blend,opacity,maskIds:[],occludes:[]});
 }
 export function buildDesignIR(catalog,input={}){
- const state=input??{}, explicit=state.format&&state.format!=='auto', conflicts=[];
+ const resolved=resolveBriefSemantics(input??{}), state=resolved.state, explicit=state.format&&state.format!=='auto', conflicts=[...resolved.conflicts];
  const add=(code,resolution,severity='warning')=>conflicts.push({code,resolution,severity});
  const cmd=SAFE_ID.test(state.command??'')?state.command:'weekendflyer';
  const normalized={...state,command:cmd};
@@ -121,7 +123,9 @@ export function buildDesignIR(catalog,input={}){
  }
  const visuals=visualDirection(catalog,normalized);
  const emotion=String(visuals.emotion).split(/[,;]+/).map(x=>x.trim()).filter(Boolean).slice(0,12);
- const classificationName=classification(cat,kind),product=classificationName==='product-hero',noPhoto=state.photo==='none'||state.photo==='no-photo';
+ const classificationName=classification(cat,kind);
+ const {photography,lighting,materials}=buildPhotographyDirection({state,kind,command:cat,classification:classificationName,tone,palette,emotion});
+ const product=photography.subject==='product', noPhoto=photography.mode==='none', layering=state.semantic?.layering;
  const style=state.style&&state.style!=='auto'?String(state.style).slice(0,160):ref?.style?String(ref.style).slice(0,160):classificationName;
  const typographyFamily=/\bserif\b/i.test(String(state.typeChoice))&&!/sans[- ]serif/i.test(String(state.typeChoice))?'serif':product?'geometric':'grotesk';
  const notes=[state.scene,state.extra].filter(x=>typeof x==='string'&&x.trim()).join('\n').slice(0,3500);
@@ -134,13 +138,12 @@ export function buildDesignIR(catalog,input={}){
   intent:{kind,emotion},content,canvas,artDirection:{style,classification:classificationName,tone,notes},
   referencePolicy:{id:String(ref?.id??'').slice(0,100),mode,authorizationConfirmed:reproductionAuthorized&&!!ref,dimensions:Object.fromEntries(dimensions.map(k=>[k,ref?Math.max(0,Math.min(1,safe(state.referenceDimensions?.[k],({inspiration:.35,adaptation:.65,'authorized-reproduction':.92,reinterpretation:.2})[mode]))):0])),sourceSize},
   composition:{strategy:product?'centered':kind==='editorial'?'asymmetric':'centered-asymmetric',grid:{columns:6,rows:10,gutter:.025},focalPoint:{x:.5,y:.55},readingOrder:[]},spatialElements:[],typography:[],
-  photography:{mode:noPhoto?'none':state.photo==='preserve-uploaded-photo'?'preserve':'original',subject:noPhoto?'visual-symbol':product?'product':'person',expression:noPhoto||product?'not-applicable':greet?'spontaneous-joy':'composed',pose:noPhoto?'not-applicable':product?'product-static':greet?'relaxed-motion':'editorial',framing:product?'object':greet?'full':'medium',angle:'eye-level',focalLengthMm:product?65:50,aperture:5.6,edgeTreatment:noPhoto?'natural':product?'hard-object':'refine-hair',skinTexture:product||noPhoto?'not-applicable':'natural',wardrobe:'',accessories:[]},
-  palette,lighting:{type:tone==='dark'?'low-key':'soft-directional-studio',position:{x:.25,y:.15},temperatureK:5200,softness:.75,fill:.45,rim:.15},layerGraph:[],masks:[],occlusion:[],
+  photography,palette,lighting,layerGraph:[],masks:[],occlusion:[],
   depth:PLANES.map((plane,i)=>({plane,sharpness:[.55,.65,.85,1,.6,.95][i],contrast:[.5,.55,.65,.8,.55,.65][i],light:.7,saturation:.6,blur:[.18,.12,.06,0,.28,0][i],shadow:i===3?.26:.12,focalRelation:i<3?'behind':i===3?'at':i===4?'ahead':'finish'})),opticalEffects:fx.map((x,i)=>effectData(x,palette,i)),
-  materials:[{type:'matte',roughness:.8,reflection:.1},...(!product&&!noPhoto?[{type:'skin',roughness:.45,reflection:.15},{type:'hair',roughness:.6,reflection:.18},{type:'fabric',roughness:.72,reflection:.1}]:[])],
+  materials,
   graphicLanguage:{shapes:kind==='editorial'?['line']:[],motif:'typographic'},negativeSpace:{reserve:.14,zones:[rect(.06,.35,.11,.35),rect(.83,.35,.11,.35)]},
   visualStorytelling:{focus:'subject',mood:emotion,movement:greet?'relaxed':kind==='event'?'dynamic':'still'},contentMapping:[],
-  constraints:{preserveExactText:true,allowInventedDetails:false,allowCommercialCTA:!greet&&content.some(c=>c.role==='link'||c.role==='offer'),strictPalette:custom,conflicts},
+  constraints:{preserveExactText:true,allowInventedDetails:false,allowCommercialCTA:!state.semantic?.noCommercialCTA&&!greet&&content.some(c=>c.role==='link'||c.role==='offer'),strictPalette:custom,conflicts},
   qualityRules:{minTextContrast:DEFAULT_MIN,maxHeadlineOcclusion:.12,checkSafeArea:true,maxRepairs:1,validationTarget:'command'},
   provenance:[{path:'/canvas/ratio',source:explicit?'user':refRatio?'reference-measured':'default',detail:explicit?String(state.format).slice(0,45):''},{path:'/spatialElements',source:'creative-decision',detail:'Géométrie schématique et normalisée, non mesurée sur une image.'},{path:'/typography',source:'creative-decision',detail:'Gabarit typographique ; aucune police identifiée avec certitude.'},{path:'/palette',source:custom?'user':state.paletteMode==='reference'&&measuredPalette.length>=2?'reference-measured':'creative-decision',detail:'Couleurs de conception, pas une mesure de sortie.'},{path:'/lighting',source:'creative-decision',detail:'Réglages conseillés, non mesurés.'}],
   uncertainty:[{path:'/typography',level:'medium',reason:'Le débordement est estimé sans les métriques d’une police chargée.'},{path:'/masks',level:'high',reason:'Masque de composition prévu, pas un masque de pixels extrait d’un PSD.'}]
@@ -152,7 +155,8 @@ export function buildDesignIR(catalog,input={}){
  layer(ir,'background','background','background',0,'background');
  const headline=content.find(c=>c.role==='headline'), others=content.filter(c=>c!==headline);
  const titleY=.065,titleH=canvas.width>canvas.height?.245:.222,title=rect(.065,titleY,.87,titleH);
- const photoTop=headline?(greet&&!noPhoto?titleY+titleH-.021:titleY+titleH+.027):.15;
+ const wantsMask=!noPhoto&&layering!=='no-overlap'&&layering!=='subject-behind-text'&&(greet||layering==='partial-text-occlusion');
+ const photoTop=headline?(wantsMask||layering==='subject-behind-text'&&!noPhoto?titleY+titleH-.021:titleY+titleH+.027):.15;
  const photoBottom=others.length?.76:.935;
  addElement(ir,'subject',noPhoto?'shape':'photo','subject',rect(product?.26:.20,photoTop,product?.48:.60,photoBottom-photoTop),500);
  const pos=ir.spatialElements.at(-1);
@@ -164,7 +168,7 @@ export function buildDesignIR(catalog,input={}){
  }
  layer(ir,'subject',noPhoto?'vector-shape':'subject','subject',500,'subject',['background',...ir.layerGraph.filter(x=>x.type==='contact-shadow').map(x=>x.id)]);
  function addText(c,index,box){
-  const main=c===headline,id=main?'headline':'text-'+index,z=main?350:600+index;
+  const main=c===headline,id=main?'headline':'text-'+index,z=main?(layering==='subject-behind-text'?550:350):600+index;
   addElement(ir,id,'text',c.role,box,z);
   layer(ir,'layer-'+id,main?'main-typography':'secondary-typography',id,z,main?'midground':'subject',['background']);
   const lines=Math.min(24,Math.max(c.text.split(/\r?\n/).length,main&&c.text.includes(' ')?2:1));
@@ -173,9 +177,9 @@ export function buildDesignIR(catalog,input={}){
  }
  if(headline)addText(headline,0,title);
  others.forEach((c,i)=>{const n=others.length, rowHeight=.162/Math.max(1,n);addText(c,i+1,rect(.08,.779+i*rowHeight,.84,rowHeight*.9))});
- if(headline&&greet&&!noPhoto){
+ if(headline&&wantsMask){
   const area=rect(pos.x,photoTop,pos.width,titleY+titleH-photoTop);
-  ir.masks.push({id:'hair-overlap',fromLayer:'subject',toLayer:'layer-headline',type:'hair-edge',area,maxCoverage:.105});
+  ir.masks.push({id:'hair-overlap',fromLayer:'subject',toLayer:'layer-headline',type:photography.subject==='person'?'hair-edge':'silhouette',area,maxCoverage:.105});
   ir.occlusion.push({frontLayer:'subject',backLayer:'layer-headline',maskId:'hair-overlap',maxCoverage:.105});
   const subject=ir.layerGraph.find(x=>x.id==='subject');subject.maskIds.push('hair-overlap');subject.occludes.push('layer-headline');subject.dependsOn.push('layer-headline');
   pos.overlapRules.push('headline');ir.spatialElements.find(x=>x.id==='headline').overlapRules.push('subject');

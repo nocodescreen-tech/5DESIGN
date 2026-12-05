@@ -1,3 +1,4 @@
+import {mix,applyReferenceTraits} from './design-reference-fidelity.mjs';
 import {cleanVisualStructure,VISUAL_ROLES} from './visual-structure.mjs';
 import {deriveDesignIR} from './design-ir.mjs';
 import {inspectDesignIR} from './design-ir-compiler.mjs';
@@ -84,17 +85,21 @@ function insertion(ir,element,index,mapping){
  ir.spatialElements.push({id,type:shadow?'effect':'shape',role:shadow?'effect':'shape',...eb,anchor:'top-left',rotation:0,zIndex:z,alignment:'center',boundingBox:eb,safeArea:true,margins:0,visibleArea:1,overlapRules:[]});
  ir.layerGraph.push({id,type:shadow?'contact-shadow':isForeground?'foreground':'vector-shape',elementId:id,zIndex:z,group,dependsOn:['background'],effectIds:[],blend:shadow?'multiply':'normal',opacity:shadow?.25:1,maskIds:[],occludes:[]});
 }
-export function visualReportToDesignIR(base,report){
+export function visualReportToDesignIR(base,report,{locks={}}={}){
  const observations=collectVisualObservations(report), notices=[];
- if(!observations.elements.length)return {ir:base,applied:0,notices:['Aucune géométrie structurée exploitable. Les champs du projet sont conservés.']};
+ if(!observations.elements.length&&!report?.regions?.some(r=>r?.structure?.traits))return {ir:base,applied:0,notices:['Aucune géométrie structurée exploitable. Les champs du projet sont conservés.']};
  if(inspectDesignIR(base).some(i=>i.severity==='error'))return {ir:base,applied:0,notices:['Corrige d’abord les conflits de la commande.']};
  let ir=structuredClone(base),applied=0;
  const mapping=base.canvas.safeArea;
+ const weights=base.referencePolicy.id?base.referencePolicy.dimensions:{composition:1,layers:1};
+ const compositionWeight=locks.composition?0:weights.composition;
+ const layerWeight=locks.layers?0:weights.layers;
  const best=new Map(VISUAL_ROLES.map(role=>[role,observations.elements.find(x=>x.role===role)]));
  const itemByRole=role=>ir.spatialElements.find(e=>e.role===role);
  const hero=best.get('subject'),title=best.get('headline'),sub=best.get('subtitle');
  const put=(next,element,observation)=>{
-  Object.assign(element,relative(observation.box,mapping));
+  const proposed=relative(observation.box,mapping);
+  Object.assign(element,Object.fromEntries(Object.keys(proposed).map(k=>[k,mix(element[k],proposed[k],compositionWeight)])));
   next.provenance.push({path:'/spatialElements/'+element.id,source:'ai-estimate',detail:'Cadre proposé d’après '+observation.zone+' ; certitude '+observation.confidence+'.'});
  };
  const tryNext=(candidate,amount)=>{
@@ -102,7 +107,7 @@ export function visualReportToDesignIR(base,report){
   if(inspectDesignIR(next,{expectedContent:base.content}).some(i=>i.severity==='error'))return false;
   ir=next;applied+=amount;return true;
  };
- if(hero||title){
+ if(compositionWeight>0&&(hero||title)){
   const next=structuredClone(ir);
   const H=next.spatialElements.find(x=>x.role==='subject'),T=next.spatialElements.find(x=>x.role==='headline');
   let count=0;
@@ -111,16 +116,16 @@ export function visualReportToDesignIR(base,report){
   if(count){
    clearHeroMask(next);
    const overlap=H&&T&&area(intersect(H,T));
-   const hasValidMask=!overlap||(hero&&title&&setObservedMask(next,hero,title,H,T,mapping,observations));
+   const hasValidMask=!overlap||(layerWeight>=.5&&hero&&title&&setObservedMask(next,hero,title,H,T,mapping,observations));
    if(!hasValidMask||!tryNext(next,count))notices.push('Cadres sujet/titre ignorés : recouvrement non confirmé ou mise en page incompatible.');
   }
  }
- if(sub&&itemByRole('subtitle')){
+ if(compositionWeight>0&&sub&&itemByRole('subtitle')){
   const next=structuredClone(ir),e=next.spatialElements.find(x=>x.role==='subtitle');
   put(next,e,sub);
   if(!tryNext(next,1))notices.push('Cadre du sous-titre ignoré : zone de lecture incompatible.');
  }
- const deco=observations.elements.filter(e=>['shape','contact-shadow','foreground'].includes(e.role)).slice(0,6);
+ const deco=(layerWeight>=.5?observations.elements:[]).filter(e=>['shape','contact-shadow','foreground'].includes(e.role)).slice(0,6);
  const occupied=ir.spatialElements.filter(e=>e.type==='text');
  for(const [i,e] of deco.entries()){
   const box=relative(e.box,mapping);
@@ -138,5 +143,6 @@ export function visualReportToDesignIR(base,report){
    ir.composition.focalPoint={x:round(el.x+el.width/2),y:round(el.y+el.height/2)};
   }
  }
- return {ir,applied,notices:[...new Set(notices)]};
+ const traits=applyReferenceTraits(ir,report,{locks});
+ return {ir:traits.ir,applied:applied+traits.changes.length,notices:[...new Set([...notices,...traits.notices])]};
 }

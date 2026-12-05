@@ -1,3 +1,4 @@
+import {prepareRenderReview} from './modules/render-quality.mjs';
 import {collectVisualObservations,visualReportToDesignIR} from './modules/visual-to-design-ir.mjs';
 import {buildDesignIR} from './modules/design-ir.mjs';
 import {compileDesignIR,reconcileDesignIR} from './modules/design-ir-compiler.mjs';
@@ -30,9 +31,17 @@ function setChoices(style='auto',reference='auto'){const o=optionsFor(catalog,$(
 function state(){return {...Object.fromEntries(keys.map(k=>[k,$(k).value])),research:$('research').checked,overlays:[...$('effects').querySelectorAll('input:checked')].map(x=>x.value),fields:$('mode').value==='custom'?Object.fromEntries(activeFields(catalog,{command:$('command').value,kind:$('kind').value,fields})):{}}}
 function swatches(colors=[]){const d=el('div',null,'swatches');for(const c of colors){if(!/^#[0-9a-f]{6}$/i.test(c))continue;const b=btn('',()=>copy(c),'swatch');b.style.background=c;b.title=c;b.setAttribute('aria-label','Copier '+c);d.append(b)}return d}
 function picture(r){const makePlaceholder=()=>{const p=el('div',null,'ref-placeholder'),colors=el('div',null,'placeholder-palette');for(const c of r.palette||[]){if(/^#[0-9a-f]{6}$/i.test(c)){const dot=el('i');dot.style.background=c;colors.append(dot)}}p.append(el('strong',r.id),colors,el('small','Visuel privé à importer'));return p};const src=localRefImages.has(r.id)?localRefImages.get(r.id):r.imageUrl?r.imageUrl:r.image?.startsWith('data:image/')?r.image:null;if(!src)return makePlaceholder();const i=el('img');i.src=src;i.alt=r.name;i.loading='lazy';i.onerror=()=>i.replaceWith(makePlaceholder());return i}
-let designResult=null,baselineContent=[],restoredIR=null,restoredLegacyCommand='',referenceMeasurements=null;
+let designResult=null,baselineContent=[],restoredIR=null,restoredLegacyCommand='',referenceMeasurements=null,referenceApplication=null;
 const usesDesignIR=()=>$('commandEngine').value==='v11';
 const inspector=mountDesignIRInspector($('designIRInspector'),{onChange(next){
+ const prev=designResult?.ir?.referencePolicy;
+ if(referenceApplication&&next.referencePolicy.id===referenceApplication.seed.referencePolicy.id&&JSON.stringify(next.referencePolicy.dimensions)!==JSON.stringify(prev?.dimensions)){
+  const seed=structuredClone(referenceApplication.seed);
+  seed.referencePolicy.dimensions=structuredClone(next.referencePolicy.dimensions);
+  const rebuilt=visualReportToDesignIR(seed,referenceApplication.report,{locks:referenceApplication.locks});
+  next=rebuilt.ir;
+  if(rebuilt.notices.length)notify(rebuilt.notices[0]);
+ }
  designResult=reconcileDesignIR(next,{expectedContent:baselineContent});
  inspector.set(designResult.ir,designResult.issues);
  drawDesignResult();
@@ -45,9 +54,24 @@ function drawDesignResult(){
  $('aiStatus').textContent=designResult?.valid?'V11 · commande compilée depuis DesignIR':'V11 · conflits à corriger';
  $('warnings').replaceChildren(...(designResult?.issues??[]).map(i=>el('p',i.message,'warning')));
 }
+$('renderQualityRun').onclick=async()=>{
+ const button=$('renderQualityRun'),out=$('renderQualityResult'),file=$('renderQualityImage').files[0],current=designResult;
+ if(!usesDesignIR()||!current?.valid){out.textContent='Compile une commande DesignIR valide avant l’évaluation.';return}
+ if(!file){out.textContent='Choisis l’image finale à comparer.';return}
+ button.disabled=true;out.textContent='Mesures et critique du rendu en cours…';
+ try{
+  const prepared=await prepareRenderReview(file);
+  const result=await aiRequest('review-render',{ir:current.ir,...prepared});
+  if(designResult!==current){out.textContent='La composition a changé. Relance le contrôle.';return}
+  const m=result.measurements;
+  out.replaceChildren(el('strong','Contrôle de l’image · '+(result.visual.status==='complete'?'mesures et observations IA':'mesures disponibles · modèle indisponible')),
+   el('p','Source '+(m.source?.width??m.preview.width)+' × '+(m.source?.height??m.preview.height)+' px · cible '+m.expected.width+' × '+m.expected.height+' px ('+m.expected.ratio+').'),
+   ...(result.findings.length?result.findings.map(f=>{const row=el('div',null,'review-row');row.append(el('b',f.area+' · '+f.severity+' · '+f.provenance),el('p',f.detail));if(f.suggestion)row.append(el('p',f.suggestion));return row}):[el('p','Aucun écart signalé sur les éléments évalués.')]));
+ }catch(e){out.textContent=e.message}finally{button.disabled=false}
+};
 $('commandEngine').onchange=()=>{restoredIR=null;restoredLegacyCommand='';update()};
 $('irDownload').onclick=()=>{const type=$('irExport').value,content=designResult?.outputs?.[type];if(!content)return;const ext=type==='json'?'json':type==='svg'?'svg':'txt';download(content,'5design-'+type+'.'+ext,type==='json'?'application/json':type==='svg'?'image/svg+xml':'text/plain')};
-function update(){const s={...state(),referenceMeasurements},r=catalog.references.find(r=>r.id===s.reference);const v=visualDirection(catalog,s),p=creativeProfile(catalog,s);$('scenePreview').textContent=s.scene||p.scene;$('intentBadge').textContent=({greeting:'Salutation',event:'Événement',commercial:'Publicité',editorial:'Éditorial'})[kindFor(catalog,s)];$('count-category').textContent=catalog.categories.length;$('count-command').textContent=catalog.categories.length+Object.keys(catalog.aliases).length;$('visualEmotion').textContent=v.emotion;$('visualEffects').textContent=v.effects.join(' · ');$('visualType').textContent=v.typography;$('paletteLabel').hidden=s.paletteMode!=='custom';$('selectedRef').replaceChildren();if(r){const d=el('div',null,'mini-ref');d.append(el('span',r.id+' · '+r.type),btn('Fiche',()=>openRef(r)));$('selectedRef').append(d)}$('swatches').replaceChildren(swatches(s.paletteMode==='reference'?r?.palette:s.paletteMode==='custom'?s.palette.split(/[,\s]+/):p.palette.split(/[,\s]+/)));aiSequence++;$('conceptResults').replaceChildren();const useV11=usesDesignIR();$('designIRPanel').hidden=!useV11;$('irExport').disabled=!useV11;
+function update(){referenceApplication=null;const s={...state(),referenceMeasurements},r=catalog.references.find(r=>r.id===s.reference);const v=visualDirection(catalog,s),p=creativeProfile(catalog,s);$('scenePreview').textContent=s.scene||p.scene;$('intentBadge').textContent=({greeting:'Salutation',event:'Événement',commercial:'Publicité',editorial:'Éditorial'})[kindFor(catalog,s)];$('count-category').textContent=catalog.categories.length;$('count-command').textContent=catalog.categories.length+Object.keys(catalog.aliases).length;$('visualEmotion').textContent=v.emotion;$('visualEffects').textContent=v.effects.join(' · ');$('visualType').textContent=v.typography;$('paletteLabel').hidden=s.paletteMode!=='custom';$('selectedRef').replaceChildren();if(r){const d=el('div',null,'mini-ref');d.append(el('span',r.id+' · '+r.type),btn('Fiche',()=>openRef(r)));$('selectedRef').append(d)}$('swatches').replaceChildren(swatches(s.paletteMode==='reference'?r?.palette:s.paletteMode==='custom'?s.palette.split(/[,\s]+/):p.palette.split(/[,\s]+/)));aiSequence++;$('conceptResults').replaceChildren();const useV11=usesDesignIR();$('designIRPanel').hidden=!useV11;$('renderQualityPanel').hidden=!useV11;$('irExport').disabled=!useV11;
 if(useV11){const baseIR=buildDesignIR(catalog,s);baselineContent=baseIR.content;const ir=restoredIR??baseIR;restoredIR=null;designResult={ir,...compileDesignIR(ir,{expectedContent:baselineContent})};inspector.set(ir,designResult.issues,{resetHistory:true});$('visualType').textContent=ir.typography?.[0]?.widthClass??'Automatique';drawDesignResult()}
 else{designResult=null;localCommand=restoredLegacyCommand||generate(catalog,s);restoredLegacyCommand='';lastCommand=localCommand;$('aiStatus').textContent='V10 · compatibilité';$('output').textContent=lastCommand;$('outputCount').textContent=lastCommand.length.toLocaleString('fr')+' caractères';$('warnings').replaceChildren(...validate(s).map(w=>el('p',w,'warning')));$('irDownload').disabled=true;$('copy').disabled=false;$('download').disabled=false;}refreshLiveAdvice(s,p,v)}
 $('form').onsubmit=e=>e.preventDefault();$('command').onchange=()=>{$('kind').value='auto';setChoices()};$('kind').onchange=()=>{fieldInputs();update()};$('mode').onchange=()=>{fieldInputs();update()};$('style').onchange=()=>{$('reference').value='auto';update()};$('reference').onchange=()=>{const r=catalog.references.find(x=>x.id===$('reference').value);if(r)$('style').value=r.style;update()};for(const k of keys.filter(k=>!['command','mode','style','reference'].includes(k)))$(k).addEventListener('input',update);$('research').onchange=update;
@@ -208,12 +232,19 @@ function applyLabDesignIR(){
  const m=labReport.measured;
  const baseIR=structuredClone(previous);
  if(Number.isInteger(m?.width)&&Number.isInteger(m?.height)&&m.width>=1&&m.height>=1&&m.width<=100000&&m.height<=100000)baseIR.referencePolicy.sourceSize={width:m.width,height:m.height};
- const result=visualReportToDesignIR(baseIR,labReport);
+ if(!baseIR.referencePolicy.id){
+  baseIR.referencePolicy.id=labReport.id;
+  baseIR.referencePolicy.mode='adaptation';
+  baseIR.referencePolicy.dimensions={composition:1,typography:.65,palette:0,effects:.65,depth:.65,photography:.65,lighting:.65,mood:.65,layers:1};
+ }
+ const current=state(),locks={typography:current.typeChoice!=='auto',palette:current.paletteMode==='custom',effects:current.overlays.some(x=>x!=='clean'),lighting:current.tone!=='auto',photography:current.photo!=='auto',mood:current.emotion!=='auto'};
+ referenceApplication={seed:baseIR,report:labReport,locks};
+ const result=visualReportToDesignIR(baseIR,labReport,{locks});
  if(!result.applied){notify(result.notices[0]||'Aucun élément compatible avec ce projet.');return;}
  designResult={ir:result.ir,...compileDesignIR(result.ir,{expectedContent:baselineContent})};
  inspector.set(result.ir,[...designResult.issues,...result.notices.map(message=>({code:'reference-conversion',severity:'warning',message}))]);
  drawDesignResult();$('designIRPanel').open=true;show('studio');setStep(2);
- notify(result.applied+' élément(s) DesignIR intégrés. Le projet n’est pas enregistré automatiquement.');
+ notify(result.applied+' élément(s) DesignIR intégrés. Modifier la fidélité recalcule la proposition initiale ; rien n’est enregistré automatiquement.');
 }
 async function shrinkWebpForVault(dataUrl){if(dataUrl.length<=79000)return dataUrl;const res=await fetch(dataUrl),blob=await res.blob(),im=await createImageBitmap(blob),c=el('canvas'),scale=Math.min(1,440/Math.max(im.width,im.height));c.width=Math.max(1,Math.round(im.width*scale));c.height=Math.max(1,Math.round(im.height*scale));c.getContext('2d').drawImage(im,0,0,c.width,c.height);im.close();for(let q=.65;q>=.25;q-=.1){const out=c.toDataURL('image/webp',q);if(out.length<=79000)return out}throw Error('Image trop lourde pour la persistance')}
 $('importVisualPack').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>30*1024*1024)throw Error('Pack trop volumineux');const pack=JSON.parse(await file.text());if(!Array.isArray(pack.references)||pack.references.length>100)throw Error('Pack invalide');let savedCount=0;for(const r of pack.references){const baseRef=catalog.references.find(x=>x.id===r.id);if(!baseRef||typeof r.image!=='string'||r.image.length>1500000||!/^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(r.image))throw Error('Référence invalide : '+r.id);$('packStatus').textContent='Import sécurisé '+(savedCount+1)+'/'+pack.references.length+'…';const res=await apiFetch('/api/v10/templates/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...baseRef,image:r.image})});if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(err.error||'Échec import '+r.id)}savedCount++}await refresh();$('packStatus').textContent=savedCount+' images stockées dans Supabase Storage privé';renderLibrary();notify(savedCount+' références importées durablement')}catch(e){notify(e.message)}finally{e.target.value=''}};

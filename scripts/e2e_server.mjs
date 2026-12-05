@@ -57,6 +57,9 @@ globalThis.fetch = async (input, init = {}) => {
       ]};
       return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({...sections,structure}) } }] }), { status: 200 });
     }
+    if (JSON.stringify(body).includes('rendu réel')) {
+      return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({findings:[{area:'typography',severity:'warning',detail:'Teste le contraste de l’affiche.',suggestion:'Contraster le texte.'}]})}}]}));
+    }
     if (isAutofill) {
       return new Response(JSON.stringify({
         choices: [{

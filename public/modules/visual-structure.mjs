@@ -1,6 +1,7 @@
+import {cleanReferenceTraits,TRAITS_PROMPT} from './visual-reference-traits.mjs';
 export const VISUAL_ROLES=['headline','subtitle','subject','shape','contact-shadow','foreground'];
 export const VISUAL_MASKS=['hair-edge','silhouette','region'];
-export const VISUAL_STRUCTURE_PROMPT='Ajoute une clé structure : {version:1,elements:[{id,role,box:{x,y,width,height},order,confidence}],occlusions:[{front,back,kind,box:{x,y,width,height},confidence}]}. 16 éléments maximum. x/y/width/height sont des nombres de 0 à 1 relatifs au recadrage fourni, origine en haut à gauche. order entier de 0 à 100, bas vers haut. confidence : low, medium, high. Rôles : '+VISUAL_ROLES.join(', ')+'. kind : '+VISUAL_MASKS.join(', ')+'. Associe front/back aux id locaux ; box de l’occlusion doit être dans leur intersection. Indique uniquement les techniques réellement visibles ; n’ajoute jamais texte, marque, identité, ni valeur Photoshop cachée. Si la structure est indéterminable, retourne des listes vides.';
+export const VISUAL_STRUCTURE_PROMPT='Ajoute une clé structure : {version:1,elements:[{id,role,box:{x,y,width,height},order,confidence}],occlusions:[{front,back,kind,box:{x,y,width,height},confidence}]}. 16 éléments maximum. x/y/width/height sont des nombres de 0 à 1 relatifs au recadrage fourni, origine en haut à gauche. order entier de 0 à 100, bas vers haut. confidence : low, medium, high. Rôles : '+VISUAL_ROLES.join(', ')+'. kind : '+VISUAL_MASKS.join(', ')+'. Associe front/back aux id locaux ; box de l’occlusion doit être dans leur intersection. Indique uniquement les techniques réellement visibles ; n’ajoute jamais texte, marque, identité, ni valeur Photoshop cachée. Si la structure est indéterminable, retourne des listes vides. '+TRAITS_PROMPT;
 const ID=/^[a-z][a-z0-9-]{0,39}$/;
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const validConfidence=x=>['low','medium','high'].includes(x);
@@ -24,6 +25,6 @@ export function cleanVisualStructure(raw) {
   occlusions.push({front:front.id,back:back.id,kind:o.kind,box:recordBox(o.box),confidence:o.confidence});
  }
  rejected.elements+=Math.max(0,raw.elements.length-16);rejected.occlusions+=Math.max(0,raw.occlusions.length-12);
- const structure={version:1,elements:[...byId.values()],occlusions};
+ const structure={version:1,elements:[...byId.values()],occlusions,...(raw.traits?{traits:cleanReferenceTraits(raw.traits)}:{})};
  return {structure,rejected};
 }

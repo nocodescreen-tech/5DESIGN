@@ -34,7 +34,7 @@ Le cas Bon week-end couvre le ratio cible 9:16 face à 1382 × 1536, l’adaptat
 
 ## Limites et fin de recette
 
-Ce lot constitue le socle ; il ne certifie pas la validation manuelle 15/15. Restent notamment à approfondir : validation multimodale réelle et extraction de compositions complexes (figures multiples et masques en pixels), arbitrage sémantique des notes libres (conservées mais non recopiées dans les instructions canoniques), effet des poids de fidélité par dimension, vraie mesure des débordements à partir de polices chargées, contrôle de rendu image et recette sur un déploiement avec compte et fournisseurs réels.
+La validation d’une commande et la validation du rendu restent séparées. L’acceptation pour NVIDIA exige une confirmation réelle, pas seulement des doubles de test. Pour accepter la production, reproduire le parcours connecté ci-dessous.
 
 ## Conversion Lab → DesignIR
 
@@ -43,3 +43,13 @@ Le Lab peut demander, dans l’appel d’analyse existant, une structure faculta
 « Appliquer à DesignIR » convertit les cadres de région en coordonnées globales, ignore les observations peu fiables ou rognées, élimine les doublons et adapte les cadres aux marges du format cible. Seules les zones textuelles déjà présentes dans le projet sont déplacées ; le texte, la langue, la palette et le format utilisateur ne sont pas remplacés. Un masque sujet/titre est accepté seulement si le recouvrement est observé et valide. Les positions ou calques incompatibles sont écartés. Les changements restent en brouillon jusqu’à l’enregistrement du projet.
 
 Les coordonnées et occultations sont des estimations, pas une extraction Photoshop ou un masque de pixels. La recette automatisée utilise un fournisseur simulé ; vérifier une affiche complexe avec NVIDIA réel avant de généraliser.
+
+## Recette de finalisation
+
+1. Ouvrir le Studio avec un compte 5DESIGN existant. Choisir « Bon week-end » et fournir un format ainsi qu’un texte exact. Une note contredisant un champ explicite doit signaler le conflit sans modifier ce champ. Les consignes françaises non interprétées restent signalées et ne deviennent pas des instructions canoniques.
+2. Dans le Lab, analyser l’affiche puis appliquer à DesignIR. Vérifier que les curseurs de fidélité ont un effet indépendant quand une technique a été observée. Un curseur à zéro ne reprend pas cette technique. Les textes de référence ne sont pas importés. Une modification de fidélité recalcule la proposition issue de l’analyse initiale : sauvegarder les réglages libres une fois le niveau décidé.
+3. Dans l’inspecteur, tester une famille de police disponible, le crénage et un texte long. La mesure Canvas distingue la police chargée du repli générique et reste indicative pour les césures. Les profils photo/matières varient selon le type de projet ; le mode photo fournie préserve le sujet et réserve les réglages lumineux au décor.
+4. Dans « Contrôler une image générée », joindre un JPEG, PNG ou WebP. La résolution et la palette sont séparées des observations visuelles NVIDIA ; aucun score global n’est attribué. Une copie réduite est transmise à NVIDIA sur cette action, et n’est pas enregistrée par 5DESIGN.
+5. Enregistrer, rouvrir le projet, exporter JSON et SVG. Vérifier le résultat en mode mobile.
+
+Le build Vercel peut exécuter un essai fournisseur avec une affiche de test sans données d’utilisateur. Les logs `5DESIGN_LIVE_SMOKE` indiquent séparément le statut de la conversion et de la critique visuelle. Un statut `skipped`, `partial` ou `fail` ne confirme jamais le fournisseur. L’essai au build ne remplace pas une recette authentifiée.

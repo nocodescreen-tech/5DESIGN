@@ -168,6 +168,13 @@ try:
         assert "Bon week-end" in page.locator("#output").inner_text()
         assert page.locator("#labPreview").is_hidden()
 
+        page.locator("#renderQualityPanel summary").click()
+        page.set_input_files("#renderQualityImage", ROOT / "test" / "fixtures" / "design-ir-live.jpg")
+        page.click("#renderQualityRun")
+        page.get_by_text("Teste le contraste de l’affiche.", exact=True).wait_for(timeout=5000)
+        assert "420 × 630 px" in page.locator("#renderQualityResult").inner_text()
+        assert "1920 px" in page.locator("#renderQualityResult").inner_text()
+
         # 10. Verify Mobile Viewport (390x844) layout, no horizontal overflow, navigation works
         page.set_viewport_size({"width": 390, "height": 844})
         page.click('button[data-page="studio"]')
