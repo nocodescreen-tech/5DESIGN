@@ -93,7 +93,7 @@ try:
 
         # 7. Verify Temporary Image Lab: upload PNG -> adaptive fast analysis -> report saved -> temp image released -> reload -> report still present!
         page.click('button[data-page="studio"]')
-        page.locator(".lab-panel summary").click()
+        page.get_by_text("Laboratoire d’analyse visuelle", exact=True).click()
         # Generate a 200x260 PNG in-browser via canvas and feed to #labImage
         page.evaluate("""() => {
             const c = document.createElement('canvas');
@@ -121,7 +121,7 @@ try:
         # Reload page and verify saved report is still accessible without source image
         page.reload(wait_until="networkidle")
         page.wait_for_selector("#startup", state="hidden", timeout=10000)
-        page.locator(".lab-panel summary").click()
+        page.get_by_text("Laboratoire d’analyse visuelle", exact=True).click()
         page.wait_for_selector("#labSavedReports .v10-layer-item", timeout=5000)
         assert page.locator("#labSavedReports .v10-layer-item").count() >= 1, "Saved report should persist across reload"
 
