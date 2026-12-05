@@ -577,6 +577,15 @@
             },
             "minItems": 0,
             "maxItems": 64
+          },
+          "objectKind": {
+            "enum": [
+              "stylus",
+              "phone",
+              "interface-strip",
+              "prop",
+              "other"
+            ]
           }
         },
         "required": [
@@ -783,6 +792,18 @@
             "type": "integer",
             "minimum": 0,
             "maximum": 64
+          },
+          "lineBreaks": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2999
+            },
+            "minItems": 0,
+            "maxItems": 23,
+            "uniqueItems": true,
+            "description": "Offsets UTF-16 croissants internes au texte. Insérer uniquement des sauts d’affichage ; ne retirer aucun caractère."
           }
         },
         "required": [
@@ -1207,6 +1228,11 @@
             "type": "number",
             "minimum": 0,
             "maximum": 1
+          },
+          "line": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 24
           }
         },
         "required": [

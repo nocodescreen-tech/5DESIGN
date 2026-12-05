@@ -1,3 +1,4 @@
+import {textLayout} from './design-text-layout.mjs';
 /** Browser-only typography measurements. Never asserts platform fonts match a reference image. */
 const GENERIC = {serif:'serif',script:'cursive',geometric:'sans-serif',grotesk:'sans-serif',humanist:'sans-serif',display:'sans-serif',variable:'sans-serif'};
 const STRETCH = {'ultra-wide':'extra-expanded',extended:'expanded',standard:'normal',condensed:'condensed','ultra-condensed':'ultra-condensed'};
@@ -49,9 +50,8 @@ function chooseFont(ctx,spec,candidates) {
   return '';
 }
 
-function normalizeText(textNode,language) {
-  const text=String(textNode.text??'').replace(/\r\n?|\u2028|\u2029/g,'\n');
-  const method=textNode.transformation==='uppercase'?'toLocaleUpperCase':textNode.transformation==='lowercase'?'toLocaleLowerCase':null;
+function transformText(text,transformation,language) {
+  const method=transformation==='uppercase'?'toLocaleUpperCase':transformation==='lowercase'?'toLocaleLowerCase':null;
   if (!method) return text;
   try { return text[method](language); } catch { return text[method](); }
 }
@@ -89,7 +89,9 @@ function measureBox(ctx,textNode,spatial,canvas,language,resolveFont) {
   if (![12,24].every(n=>Number.isFinite(ctx.measureText('M'.repeat(n)).width))) {
     return {id,status:'unavailable',reason:'Métriques Canvas indisponibles.'};
   }
-  const text=normalizeText(textNode,language);
+  const source=String(textNode.text??'');
+  const fixedLayout=textNode.lineBreaks?.length?textLayout(source,textNode.lineBreaks):null;
+  if(fixedLayout?.error)return {id,status:'unavailable',reason:fixedLayout.error};
   const tracking=size*finite(textNode.tracking);
   const cache=new Map();
   const measure=value=>{
@@ -107,7 +109,7 @@ function measureBox(ctx,textNode,spatial,canvas,language,resolveFont) {
     cache.set(value,r);
     return r;
   };
-  const lines=wrapMeasuredLines(text,width,measure);
+  const lines=fixedLayout ? fixedLayout.lines.map(line=>transformText(line,textNode.transformation,language)) : wrapMeasuredLines(transformText(textLayout(source).lines.join('\n'),textNode.transformation,language),width,measure);
   const leading=Math.max(0,finite(textNode.leading,1))*size;
   let maxWidth=0,minTop=Infinity,maxBottom=-Infinity;
   const lineMetrics=lines.map((line,index)=>{

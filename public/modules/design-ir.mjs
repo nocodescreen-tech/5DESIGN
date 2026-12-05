@@ -1,3 +1,4 @@
+import {textLayout} from './design-text-layout.mjs';
 import {resolveBriefSemantics} from './design-brief-semantics.mjs';
 import {buildPhotographyDirection} from './design-photography.mjs';
 import {dimensions,schemaIssues} from './design-ir-schema.mjs';
@@ -188,8 +189,8 @@ export function buildDesignIR(catalog,input={}){
  return deriveDesignIR(ir);
 }
 const GLYPH={standard:.56,extended:.67,'ultra-wide':.76,condensed:.45,'ultra-condensed':.35};
-function lineLength(text,lines){
- const grouped=text.split(/\r?\n/);
+function lineLength(text,lines,offsets){
+ const grouped=textLayout(text,offsets).lines;
  if(grouped.length>1)return Math.max(...grouped.map(x=>[...x].length));
  const words=text.trim().split(/\s+/);
  if(lines!==2||words.length<2)return [...text].length;
@@ -205,7 +206,7 @@ export function deriveDesignIR(input){
  for(const l of ir.layerGraph){const e=elements.get(l.elementId);if(e)l.zIndex=e.zIndex}
  for(const t of ir.typography){
   const e=elements.get(t.elementId);if(!e)continue;
-  const count=lineLength(t.text,t.lines),char=Math.max(.2,(GLYPH[t.widthClass]??.56)+t.tracking);
+  const count=lineLength(t.text,t.lines,t.lineBreaks),char=Math.max(.2,(GLYPH[t.widthClass]??.56)+t.tracking);
   t.pixelSize=Math.max(1,Math.floor(Math.min(e.height*canvas.height/(t.lines*t.leading)*.9,e.width*canvas.width/(Math.max(1,count)*char)*.94)));
   t.relativeSize=Math.max(.001,round(t.pixelSize/canvas.height));
   if(HEX.test(t.color)&&HEX.test(ir.palette[0]?.hex))t.contrast=round(contrast(t.color,ir.palette[0].hex),2);

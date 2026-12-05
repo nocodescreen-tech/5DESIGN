@@ -53,3 +53,11 @@ Les coordonnées et occultations sont des estimations, pas une extraction Photos
 5. Enregistrer, rouvrir le projet, exporter JSON et SVG. Vérifier le résultat en mode mobile.
 
 Le build Vercel peut exécuter un essai fournisseur avec une affiche de test sans données d’utilisateur. Les logs `5DESIGN_LIVE_SMOKE` indiquent séparément le statut de la conversion et de la critique visuelle. Un statut `skipped`, `partial` ou `fail` ne confirme jamais le fournisseur. L’essai au build ne remplace pas une recette authentifiée.
+
+## Titres en blocs et occultations d’objets
+
+L’extraction peut retourner la disposition réelle du titre : ses lignes, leur zone si visible, et les objets distincts (stylet, téléphone ou bande d’interface). La conversion ne prend les lignes que si elles concordent avec le texte exact du projet. DesignIR conserve le titre intact et enregistre séparément les positions UTF-16 des sauts visuels. L’inspecteur expert permet aussi de régler ces sauts sans modifier le titre, même depuis un ancien rapport. Les métriques de police, le SVG et les sorties texte suivent la disposition.
+
+Un objet de premier plan peut passer devant un titre uniquement si un masque local le relie à celui-ci. Le moteur vérifie l’intersection, l’ordre, la ligne si connue et la couverture cumulée maximale du titre. Un cadre superposé n’est pas, à lui seul, un masque. Si un objet ou son masque n’est pas suffisamment établi, son absence est préférable à une occultation inventée. Les sources de référence et leurs coordonnées commerciales ne sont pas insérées dans la commande.
+
+Le test de régression `test/designer-occlusion.test.mjs` exige un « DESIGNER » exact, les trois lignes DE / SIG / NER, un stylet séparé, et son masque sur la deuxième ligne, tout en conservant le format carré.
