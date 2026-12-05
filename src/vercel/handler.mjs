@@ -4,7 +4,7 @@ import {searchReferences} from './research.mjs';
 import { assets } from './assets.mjs';
 import { authRoute,currentUser,token,hasSession } from './auth.mjs';
 import { createDbClient, safeDbFailure, listDomainEntities, upsertDomainEntity, deleteDomainEntity, uploadTemplateBinary, downloadTemplateBinary, deleteTemplateBinary, checkDistributedRateLimit } from '../repositories/supabase.mjs';
-import { isValidId, validateReferencePayload, validateDataImage, containsBase64Image } from '../validation/validators.mjs';
+import { isValidId, validateReferencePayload, validateDataImage, validateBinaryImage, containsBase64Image } from '../validation/validators.mjs';
 import { retrieveRelevantKnowledge } from '../../public/modules/knowledge-base.mjs';
 import { executeOrchestration } from '../services/orchestrator.mjs';
 
@@ -108,13 +108,15 @@ export default { async fetch(req,env){
   if(!isValidId(tplId))return json({error:'Identifiant invalide'},400);
   if(req.method==='GET'){
    const file=await downloadTemplateBinary(token(req),user.id,tplId);
-   return new Response(file.body,{headers:{...headers,'Content-Type':file.contentType,'Cache-Control':'private, max-age=3600'}});
+   const safeType=['image/webp','image/png','image/jpeg'].includes(String(file.contentType||'').split(';')[0].trim().toLowerCase())?String(file.contentType).split(';')[0].trim().toLowerCase():'image/webp';
+   return new Response(file.body,{headers:{...headers,'Content-Type':safeType,'Cache-Control':'private, max-age=3600'}});
   }
   if(req.method==='PUT'){
    if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin)return json({error:'Origine interdite'},403);
    const bytes=await req.arrayBuffer();
-   if(!bytes.byteLength||bytes.byteLength>2*1024*1024)return json({error:'Taille invalide (max 2 Mo)'},400);
-   const stored=await uploadTemplateBinary(token(req),user.id,tplId,bytes,req.headers.get('content-type')||'image/webp');
+   const check=validateBinaryImage(bytes,req.headers.get('content-type')||'image/webp',2*1024*1024);
+   if(!check.ok)return json({error:'Image binaire invalide : '+check.reason},400);
+   const stored=await uploadTemplateBinary(token(req),user.id,tplId,bytes,check.contentType);
    return json({ok:true,...stored,url:'/api/v10/storage/templates/'+encodeURIComponent(tplId)});
   }
   if(req.method==='DELETE'){

@@ -10,25 +10,32 @@ export function isValidHex(color) {
   return typeof color === 'string' && HEX_COLOR.test(color);
 }
 
+export function validateBinaryImage(rawBytes, contentType = 'image/webp', maxBytes = 2 * 1024 * 1024) {
+  const raw = Buffer.isBuffer(rawBytes) ? rawBytes : Buffer.from(rawBytes || []);
+  if (raw.length < 12 || raw.length > maxBytes) return { ok: false, reason: 'SIZE_OR_EMPTY' };
+  const normalized = String(contentType || '').split(';')[0].trim().toLowerCase();
+  if (!['image/webp', 'image/png', 'image/jpeg'].includes(normalized)) return { ok: false, reason: 'CONTENT_TYPE' };
+  if (normalized === 'image/png') {
+    const pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+    if (!pngSig.every((b, i) => raw[i] === b)) return { ok: false, reason: 'MAGIC_PNG' };
+  } else if (normalized === 'image/jpeg') {
+    if (raw[0] !== 0xff || raw[1] !== 0xd8 || raw[2] !== 0xff) return { ok: false, reason: 'MAGIC_JPEG' };
+  } else if (normalized === 'image/webp') {
+    if (raw.subarray(0, 4).toString('ascii') !== 'RIFF' || raw.subarray(8, 12).toString('ascii') !== 'WEBP') {
+      return { ok: false, reason: 'MAGIC_WEBP' };
+    }
+  }
+  return { ok: true, contentType: normalized, byteLength: raw.length };
+}
+
 export function validateDataImage(dataUrl, maxBytes = 95000) {
   if (typeof dataUrl !== 'string' || dataUrl.length > maxBytes) return { ok: false, reason: 'SIZE_OR_TYPE' };
   const match = dataUrl.match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/);
   if (!match) return { ok: false, reason: 'FORMAT' };
   const format = match[1];
   const raw = Buffer.from(match[2], 'base64');
-  if (raw.length < 12) return { ok: false, reason: 'EMPTY' };
-
-  // Magic-byte verification to prevent spoofed MIME types
-  if (format === 'png') {
-    const pngSig = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-    if (!pngSig.every((b, i) => raw[i] === b)) return { ok: false, reason: 'MAGIC_PNG' };
-  } else if (format === 'jpeg') {
-    if (raw[0] !== 0xff || raw[1] !== 0xd8 || raw[2] !== 0xff) return { ok: false, reason: 'MAGIC_JPEG' };
-  } else if (format === 'webp') {
-    const riff = raw.subarray(0, 4).toString('ascii');
-    const webp = raw.subarray(8, 12).toString('ascii');
-    if (riff !== 'RIFF' || webp !== 'WEBP') return { ok: false, reason: 'MAGIC_WEBP' };
-  }
+  const check = validateBinaryImage(raw, 'image/' + format, maxBytes);
+  if (!check.ok) return check;
   return { ok: true, format, byteLength: raw.length };
 }
 

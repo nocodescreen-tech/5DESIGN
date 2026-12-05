@@ -50,9 +50,10 @@ AS $$
 DECLARE
   v_uid uuid := auth.uid();
   v_window timestamptz := date_trunc('minute', now());
+  v_max integer := LEAST(GREATEST(COALESCE(p_max_per_minute, 1), 1), 60);
   v_count integer;
 BEGIN
-  IF v_uid IS NULL THEN
+  IF v_uid IS NULL OR p_route_key IS NULL OR char_length(p_route_key) NOT BETWEEN 1 AND 120 THEN
     RETURN false;
   END IF;
 
@@ -62,7 +63,7 @@ BEGIN
   DO UPDATE SET request_count = public.v10_rate_limits.request_count + 1
   RETURNING request_count INTO v_count;
 
-  RETURN v_count <= p_max_per_minute;
+  RETURN v_count <= v_max;
 END;
 $$;
 
