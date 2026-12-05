@@ -146,15 +146,39 @@ function initVisualDna() {
     }
     root.replaceChildren(...savedDnas.map((d) => {
       const card = el('div', null, 'v10-card');
+      const acts = el('div', null, 'actions');
+      const editBtn = el('button', 'Modifier', 'secondary');
+      editBtn.type = 'button';
+      editBtn.onclick = async () => {
+        const nextStyle = prompt('Identité de style :', d.styleIdentity || '');
+        if (!nextStyle?.trim()) return;
+        const updated = { ...d, styleIdentity: nextStyle.trim() };
+        savedDnas = savedDnas.map((x) => (x.id === d.id ? updated : x));
+        renderDnaList();
+        try { await v10Api('visual_dna', 'PUT', d.id, updated); } catch { /* safe */ }
+      };
+      const delBtn = el('button', 'Supprimer', 'secondary');
+      delBtn.type = 'button';
+      delBtn.onclick = async () => {
+        savedDnas = savedDnas.filter((x) => x.id !== d.id);
+        renderDnaList();
+        try { await v10Api('visual_dna', 'DELETE', d.id); } catch { /* safe */ }
+      };
+      acts.append(editBtn, delBtn);
       card.append(
         el('span', d.validationStatus, 'v10-badge'),
         el('h3', `${d.styleIdentity} · ${d.emotion}`),
         el('p', `Catégorie : ${d.category} | Palette : ${(d.colorSignature?.palette || []).join(', ') || 'Auto'}`),
         el('p', d.composition, 'muted'),
+        acts,
       );
       return card;
     }));
   };
+
+  v10Api('visual_dna').then((rows) => {
+    if (Array.isArray(rows) && rows.length) { savedDnas = rows; renderDnaList(); }
+  }).catch(() => {});
 
   extractBtn.onclick = async () => {
     const dna = extractVisualDna({
@@ -189,37 +213,90 @@ function initVisualDna() {
   }
 }
 
-// Knowledge Base Workspace
+// Knowledge Base Workspace (Full CRUD)
 function initKnowledgeBase() {
   const searchInput = $('v10KbSearch');
   const domainSelect = $('v10KbDomain');
+  const newDomainSelect = $('v10KbNewDomain');
+  const addBtn = $('v10KbAdd');
   const list = $('v10KbList');
   if (!searchInput || !domainSelect || !list) return;
 
+  let customCards = [];
   domainSelect.replaceChildren(
     ...[
       ['all', 'Tous les domaines'],
       ...KNOWLEDGE_DOMAINS.map((d) => [d, d.replaceAll('-', ' ')]),
-    ].map(([v, t]) => {
-      const o = el('option', t);
-      o.value = v;
-      return o;
-    })
+    ].map(([v, t]) => { const o = el('option', t); o.value = v; return o; })
   );
+  if (newDomainSelect) {
+    newDomainSelect.replaceChildren(
+      ...KNOWLEDGE_DOMAINS.map((d) => { const o = el('option', d.replaceAll('-', ' ')); o.value = d; return o; })
+    );
+  }
 
   const render = () => {
-    const cards = retrieveRelevantKnowledge(searchInput.value, domainSelect.value, [], 10);
+    const cards = retrieveRelevantKnowledge(searchInput.value, domainSelect.value, customCards, 20);
     list.replaceChildren(...cards.map((c) => {
       const card = el('div', null, 'v10-card');
       card.append(
         el('span', `${c.domain} · ${c.status}`, 'v10-badge'),
         el('h3', c.title),
         el('p', c.definition),
-        el('small', `Paramètres : ${c.parameters} | Provenance : ${c.provenance}`, 'muted'),
+        el('small', `Paramètres : ${c.parameters || '-'} | Provenance : ${c.provenance}`, 'muted'),
       );
+      if (c.isUserCustom) {
+        const acts = el('div', null, 'actions');
+        const editBtn = el('button', 'Modifier', 'secondary');
+        editBtn.type = 'button';
+        editBtn.onclick = async () => {
+          const nextDef = prompt('Nouvelle définition :', c.definition);
+          if (!nextDef?.trim()) return;
+          const updated = { ...c, definition: nextDef.trim() };
+          customCards = customCards.map((x) => (x.id === c.id ? updated : x));
+          render();
+          try { await v10Api('knowledge', 'PUT', c.id, updated); } catch { /* safe */ }
+        };
+        const delBtn = el('button', 'Supprimer', 'secondary');
+        delBtn.type = 'button';
+        delBtn.onclick = async () => {
+          customCards = customCards.filter((x) => x.id !== c.id);
+          render();
+          try { await v10Api('knowledge', 'DELETE', c.id); } catch { /* safe */ }
+        };
+        acts.append(editBtn, delBtn);
+        card.append(acts);
+      }
       return card;
     }));
   };
+
+  v10Api('knowledge').then((rows) => {
+    if (Array.isArray(rows) && rows.length) { customCards = rows; render(); }
+  }).catch(() => {});
+
+  if (addBtn) {
+    addBtn.onclick = async () => {
+      const title = $('v10KbTitle')?.value.trim();
+      const definition = $('v10KbDef')?.value.trim();
+      if (!title || !definition) return;
+      const card = {
+        id: 'kb_usr_' + Date.now().toString(36),
+        domain: newDomainSelect?.value || 'direction-artistique',
+        title,
+        definition,
+        parameters: $('v10KbParams')?.value.trim() || '-',
+        status: $('v10KbStatus')?.value || 'User validated',
+        provenance: 'Ajout utilisateur',
+        isUserCustom: true,
+      };
+      customCards.unshift(card);
+      render();
+      if ($('v10KbTitle')) $('v10KbTitle').value = '';
+      if ($('v10KbDef')) $('v10KbDef').value = '';
+      try { await v10Api('knowledge', 'PUT', card.id, card); } catch { /* safe */ }
+    };
+  }
 
   searchInput.oninput = render;
   domainSelect.onchange = render;
@@ -257,7 +334,7 @@ function initQualityControl() {
   };
 }
 
-// Brand & Campaign Studios
+// Brand & Campaign Studios (Full CRUD)
 function initBrandAndCampaign() {
   const brandList = $('v10BrandList');
   const brandFormBtn = $('v10BrandAdd');
@@ -271,10 +348,38 @@ function initBrandAndCampaign() {
         el('p', `Palette : ${(b.primaryPalette || []).join(', ')}`),
         el('p', b.artDirection || '', 'muted'),
       );
+      if (!b.isInternal5Dev) {
+        const acts = el('div', null, 'actions');
+        const editBtn = el('button', 'Modifier', 'secondary');
+        editBtn.type = 'button';
+        editBtn.onclick = async () => {
+          const nextName = prompt('Nom de la marque :', b.name);
+          if (!nextName?.trim()) return;
+          const updated = { ...b, name: nextName.trim() };
+          savedBrands = savedBrands.map((x) => (x.id === b.id ? updated : x));
+          renderBrands();
+          try { await v10Api('brands', 'PUT', b.id, updated); } catch { /* safe */ }
+        };
+        const delBtn = el('button', 'Supprimer', 'secondary');
+        delBtn.type = 'button';
+        delBtn.onclick = async () => {
+          savedBrands = savedBrands.filter((x) => x.id !== b.id);
+          renderBrands();
+          try { await v10Api('brands', 'DELETE', b.id); } catch { /* safe */ }
+        };
+        acts.append(editBtn, delBtn);
+        card.append(acts);
+      }
       return card;
     }));
   };
   renderBrands();
+  v10Api('brands').then((rows) => {
+    if (Array.isArray(rows) && rows.length) {
+      savedBrands = [FIVE_DEV_BRAND_PRESET, ...rows.filter((r) => r.id !== 'brand_5dev')];
+      renderBrands();
+    }
+  }).catch(() => {});
 
   if (brandFormBtn) {
     brandFormBtn.onclick = async () => {
@@ -296,6 +401,44 @@ function initBrandAndCampaign() {
     };
   }
 
+  let savedCampaigns = [];
+  const campList = $('v10CampaignList');
+  const renderCampaigns = () => {
+    if (!campList) return;
+    campList.replaceChildren(...savedCampaigns.map((c) => {
+      const card = el('div', null, 'v10-card');
+      const acts = el('div', null, 'actions');
+      const editBtn = el('button', 'Renommer', 'secondary');
+      editBtn.type = 'button';
+      editBtn.onclick = async () => {
+        const nextTitle = prompt('Titre de la campagne :', c.title);
+        if (!nextTitle?.trim()) return;
+        const updated = { ...c, title: nextTitle.trim() };
+        savedCampaigns = savedCampaigns.map((x) => (x.id === c.id ? updated : x));
+        renderCampaigns();
+        try { await v10Api('campaigns', 'PUT', c.id, updated); } catch { /* safe */ }
+      };
+      const delBtn = el('button', 'Supprimer', 'secondary');
+      delBtn.type = 'button';
+      delBtn.onclick = async () => {
+        savedCampaigns = savedCampaigns.filter((x) => x.id !== c.id);
+        renderCampaigns();
+        try { await v10Api('campaigns', 'DELETE', c.id); } catch { /* safe */ }
+      };
+      acts.append(editBtn, delBtn);
+      card.append(
+        el('span', `${c.deliverableType} · ${c.format}`, 'v10-badge'),
+        el('h3', c.title),
+        el('p', `${c.dimensions.width}×${c.dimensions.height} px · ${c.layoutAdaptation}`, 'muted'),
+        acts,
+      );
+      return card;
+    }));
+  };
+  v10Api('campaigns').then((rows) => {
+    if (Array.isArray(rows)) { savedCampaigns = rows; renderCampaigns(); }
+  }).catch(() => {});
+
   const campBtn = $('v10CampaignGenerate');
   const campFmt = $('v10CampaignFormat');
   const campType = $('v10CampaignType');
@@ -306,7 +449,7 @@ function initBrandAndCampaign() {
     campType.replaceChildren(...CAMPAIGN_DELIVERABLE_TYPES.map((t) => { const o = el('option', t); o.value = t; return o; }));
   }
   if (campBtn) {
-    campBtn.onclick = () => {
+    campBtn.onclick = async () => {
       const title = $('v10CampaignTitle')?.value.trim() || 'Campagne 5DESIGN';
       const format = campFmt?.value || '9:16';
       const deliverableType = campType?.value || 'main-flyer';
@@ -317,6 +460,9 @@ function initBrandAndCampaign() {
         brandId: is5Dev ? 'brand_5dev' : null,
         palette: is5Dev ? FIVE_DEV_BRAND_PRESET.primaryPalette : ['#161A21', '#FFFFFF'],
       }, deliverableType, format);
+      const savedItem = { ...item, title };
+      savedCampaigns.unshift(savedItem);
+      renderCampaigns();
 
       const out = $('v10CampaignOutput');
       if (out) {
@@ -329,31 +475,86 @@ function initBrandAndCampaign() {
           ] : []),
         );
       }
+      try { await v10Api('campaigns', 'PUT', savedItem.id, savedItem); } catch { /* safe */ }
     };
   }
 }
 
-// Overview dashboard stats & Collections
+// Collections CRUD + Multi-image Template Import (1 or multiple images)
 function initCollections() {
   const createBtn = $('v10CollectionCreate');
   const listRoot = $('v10CollectionList');
-  if (!createBtn || !listRoot) return;
   let collections = [];
   const render = () => {
-    listRoot.replaceChildren(...collections.map((c) => el('span', `${c.name} (${(c.items || []).length})`, 'v10-badge')));
+    if (!listRoot) return;
+    listRoot.replaceChildren(...collections.map((c) => {
+      const wrap = el('span', null, 'v10-badge');
+      wrap.append(document.createTextNode(`${c.name} (${(c.items || []).length}) `));
+      const del = el('button', '×', 'secondary');
+      del.type = 'button';
+      del.style.padding = '1px 5px';
+      del.onclick = async () => {
+        collections = collections.filter((x) => x.id !== c.id);
+        render();
+        try { await v10Api('collections', 'DELETE', c.id); } catch { /* safe */ }
+      };
+      wrap.append(del);
+      return wrap;
+    }));
   };
-  v10Api('collections').then((rows) => {
-    if (Array.isArray(rows)) { collections = rows; render(); }
-  }).catch(() => {});
-  createBtn.onclick = async () => {
-    const name = $('v10CollectionName')?.value.trim();
-    if (!name) return;
-    const col = { id: 'col_' + Date.now().toString(36), name, items: [] };
-    collections.unshift(col);
-    render();
-    if ($('v10CollectionName')) $('v10CollectionName').value = '';
-    try { await v10Api('collections', 'PUT', col.id, col); } catch { /* safe */ }
-  };
+  if (createBtn && listRoot) {
+    v10Api('collections').then((rows) => {
+      if (Array.isArray(rows)) { collections = rows; render(); }
+    }).catch(() => {});
+    createBtn.onclick = async () => {
+      const name = $('v10CollectionName')?.value.trim();
+      if (!name) return;
+      const col = { id: 'col_' + Date.now().toString(36), name, items: [] };
+      collections.unshift(col);
+      render();
+      if ($('v10CollectionName')) $('v10CollectionName').value = '';
+      try { await v10Api('collections', 'PUT', col.id, col); } catch { /* safe */ }
+    };
+  }
+
+  const bulkInput = $('v10BulkImages');
+  if (bulkInput) {
+    bulkInput.onchange = async () => {
+      const files = [...(bulkInput.files || [])];
+      if (!files.length) return;
+      const status = $('packStatus');
+      let okCount = 0;
+      for (const file of files) {
+        if (status) status.textContent = `Import ${okCount + 1}/${files.length} : ${file.name}…`;
+        try {
+          const im = await createImageBitmap(file);
+          const c = document.createElement('canvas');
+          const scale = Math.min(1, 900 / Math.max(im.width, im.height));
+          c.width = Math.max(1, Math.round(im.width * scale));
+          c.height = Math.max(1, Math.round(im.height * scale));
+          c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+          im.close();
+          const dataUrl = c.toDataURL('image/webp', 0.8);
+          const stem = file.name.replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9_-]/g, '-').slice(0, 80) || ('CUSTOM-' + Date.now().toString(36));
+          const res = await fetch('/api/v10/templates/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              id: stem,
+              name: file.name.replace(/\.[^.]+$/, ''),
+              cmd: $('command')?.value || 'custom',
+              style: 'custom-upload',
+              palette: ['#161A21', '#FF7900'],
+              image: dataUrl,
+            }),
+          });
+          if (res.ok) okCount++;
+        } catch { /* continue remaining files */ }
+      }
+      if (status) status.textContent = `${okCount}/${files.length} image(s) importée(s) dans le stockage privé. Rechargez ou cliquez Bibliothèque pour actualiser.`;
+      bulkInput.value = '';
+    };
+  }
 }
 
 function initOverview() {

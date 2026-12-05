@@ -62,21 +62,33 @@ try:
         page.click("#v10DnaMix")
         assert "Composition inspirée" in page.locator("#v10DnaMixResult").inner_text()
 
-        # 5. Verify Knowledge Base search
+        # 5. Verify Knowledge Base search + CRUD
         page.click('button[data-page="knowledge"]')
+        page.locator("#knowledge details summary").click()
+        page.fill("#v10KbTitle", "Règle E2E")
+        page.fill("#v10KbDef", "Définition E2E vérifiée")
+        page.click("#v10KbAdd")
+        assert "Règle E2E" in page.locator("#v10KbList").inner_text()
         page.fill("#v10KbSearch", "détourage")
         assert page.locator("#v10KbList .v10-card").count() >= 1
 
-        # 6. Verify Quality Control & Brand/Campaign Studio
+        # 6. Verify Quality Control & Brand/Campaign Studio CRUD
         page.click('button[data-page="quality-page"]')
         page.click("#v10QcRun")
         assert "Score heuristique" in page.locator("#v10QcOutput").inner_text()
+
+        page.click('button[data-page="brands"]')
+        page.fill("#v10BrandName", "Marque E2E")
+        page.fill("#v10BrandPalette", "#111111, #FFFFFF")
+        page.click("#v10BrandAdd")
+        assert "Marque E2E" in page.locator("#v10BrandList").inner_text()
 
         page.click('button[data-page="campaigns"]')
         page.fill("#v10CampaignTitle", "E2E Campagne")
         page.check("#v10Campaign5Dev")
         page.click("#v10CampaignGenerate")
         assert "#fyp" in page.locator("#v10CampaignOutput").inner_text()
+        assert "E2E Campagne" in page.locator("#v10CampaignList").inner_text()
 
         # 7. Verify Temporary Image Lab: upload PNG -> adaptive fast analysis -> report saved -> temp image released -> reload -> report still present!
         page.click('button[data-page="studio"]')
