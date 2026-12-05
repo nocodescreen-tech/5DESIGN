@@ -147,6 +147,21 @@ export async function downloadTemplateBinary(accessToken, userId, templateId) {
   };
 }
 
+export async function deleteTemplateBinary(accessToken, userId, templateId) {
+  const objectPath = `${userId}/${templateId}.webp`;
+  const url = new URL(`/storage/v1/object/${TEMPLATE_BUCKET}/${objectPath}`, DB_ORIGIN);
+  const res = await fetch(url, {
+    method: 'DELETE',
+    headers: {
+      apikey: PUBLIC_KEY,
+      Authorization: 'Bearer ' + accessToken,
+    },
+    redirect: 'manual',
+  });
+  if (!res.ok && res.status !== 404) throw Error('SUPABASE_STORAGE_HTTP_' + res.status);
+  return { deleted: true, path: objectPath };
+}
+
 export async function checkDistributedRateLimit(db, _userId, routeKey, maxPerMinute = 6) {
   try {
     const allowed = await db('rpc/consume_ai_rate_limit', {}, 'POST', {

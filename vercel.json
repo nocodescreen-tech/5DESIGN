@@ -65,6 +65,10 @@
       "destination": "/api/studio?__studio_path=api/preferences"
     },
     {
+      "source": "/api/v10/templates/import",
+      "destination": "/api/studio?__studio_path=api/v10/templates/import"
+    },
+    {
       "source": "/api/v10/storage/templates/:id",
       "destination": "/api/studio?__studio_path=api/v10/storage/templates/:id"
     },

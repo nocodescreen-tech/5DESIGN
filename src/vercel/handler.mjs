@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto';
 import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,reviewBrief,creativeChat,creativeStream,validateChat,inspectRegion,compressContext} from './nvidia.mjs';
 import {searchReferences} from './research.mjs';
 import { assets } from './assets.mjs';
 import { authRoute,currentUser,token,hasSession } from './auth.mjs';
-import { createDbClient, safeDbFailure, listDomainEntities, upsertDomainEntity, deleteDomainEntity, uploadTemplateBinary, downloadTemplateBinary, checkDistributedRateLimit } from '../repositories/supabase.mjs';
-import { isValidId, validateReferencePayload, containsBase64Image } from '../validation/validators.mjs';
+import { createDbClient, safeDbFailure, listDomainEntities, upsertDomainEntity, deleteDomainEntity, uploadTemplateBinary, downloadTemplateBinary, deleteTemplateBinary, checkDistributedRateLimit } from '../repositories/supabase.mjs';
+import { isValidId, validateReferencePayload, validateDataImage, containsBase64Image } from '../validation/validators.mjs';
 import { retrieveRelevantKnowledge } from '../../public/modules/knowledge-base.mjs';
 import { executeOrchestration } from '../services/orchestrator.mjs';
 
@@ -81,6 +82,26 @@ export default { async fetch(req,env){
  const preferences={notes:body.notes.trim(),mode:body.mode};await db('design_user_documents',{on_conflict:'user_id,namespace,id'},'POST',{user_id:user.id,namespace:'projects',id:'__creative_preferences',body:{id:'__creative_preferences',preferences},updated_at:new Date().toISOString()});return json(preferences);
  }
  if(p==='/catalog.json'&&req.method==='GET'){const r=await db('design_catalog',{select:'body',version:'eq.4.1',limit:'1'});return r.length?json(r[0].body):json({error:'Catalogue absent'},503)}
+ if(p==='/api/v10/templates/import'){
+  if(req.method!=='POST')return json({error:'Méthode non autorisée'},405);
+  if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin)return json({error:'Origine interdite'},403);
+  if(!req.headers.get('content-type')?.startsWith('application/json'))return json({error:'JSON requis'},415);
+  let body;try{body=await boundedBody(req,2*1024*1024)}catch{return json({error:'JSON invalide ou trop volumineux'},400)}
+  if(!body||!isValidId(body.id)||!body.name||!body.cmd||!body.style||!Array.isArray(body.palette))return json({error:'Référence invalide'},400);
+  const check=validateDataImage(body.image,1500000);
+  if(!check.ok)return json({error:'Image invalide : '+check.reason},400);
+  const base64=body.image.split(',')[1];
+  const rawBytes=Buffer.from(base64,'base64');
+  const sha256=createHash('sha256').update(rawBytes).digest('hex');
+  const contentType='image/'+check.format;
+  let storageMeta=null;
+  try{storageMeta=await uploadTemplateBinary(token(req),user.id,body.id,rawBytes,contentType)}catch(e){if(!/SUPABASE_STORAGE_HTTP_404/.test(String(e.message)))throw e}
+  const {image:_omit,...metaOnly}=body;
+  const row={...metaOnly,id:body.id,sha256,storagePath:storageMeta?.path||null,imageUrl:storageMeta?'/api/v10/storage/templates/'+encodeURIComponent(body.id):null,updatedAt:new Date().toISOString()};
+  if(!storageMeta&&body.image.length<=80000)row.image=body.image;
+  await db('design_user_documents',{on_conflict:'user_id,namespace,id'},'POST',{user_id:user.id,namespace:'references',id:body.id,body:row,updated_at:row.updatedAt});
+  return json({ok:true,reference:row,storage:storageMeta?'supabase_storage':'db_fallback'});
+ }
  if(p.startsWith('/api/v10/storage/templates/')){
   const tplId=p.split('/')[5];
   if(!isValidId(tplId))return json({error:'Identifiant invalide'},400);
@@ -94,6 +115,10 @@ export default { async fetch(req,env){
    if(!bytes.byteLength||bytes.byteLength>2*1024*1024)return json({error:'Taille invalide (max 2 Mo)'},400);
    const stored=await uploadTemplateBinary(token(req),user.id,tplId,bytes,req.headers.get('content-type')||'image/webp');
    return json({ok:true,...stored,url:'/api/v10/storage/templates/'+encodeURIComponent(tplId)});
+  }
+  if(req.method==='DELETE'){
+   if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin)return json({error:'Origine interdite'},403);
+   return json(await deleteTemplateBinary(token(req),user.id,tplId));
   }
   return json({error:'Méthode non autorisée'},405);
  }

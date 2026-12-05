@@ -139,6 +139,30 @@ test('AUDIT: Supabase Storage template upload & atomic distributed rate limit RP
       body: JSON.stringify({}),
     }), {});
     assert.equal(limitedRes.status, 429);
+
+    // Test POST /api/v10/templates/import
+    const impRes = await worker.fetch(new Request('https://5design.vercel.app/api/v10/templates/import', {
+      method: 'POST',
+      headers: {
+        Cookie: '__Host-5d_access=test-access',
+        Origin: 'https://5design.vercel.app',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        id: 'NIGHTCLUB-001',
+        name: 'Club 007',
+        cmd: 'nightclubflyer',
+        style: 'newspaper-concept',
+        palette: ['#000000', '#FF7900'],
+        image: 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=',
+      }),
+    }), {});
+    assert.equal(impRes.status, 200);
+    const impJson = await impRes.json();
+    assert.equal(impJson.storage, 'supabase_storage');
+    assert.equal(impJson.reference.imageUrl, '/api/v10/storage/templates/NIGHTCLUB-001');
+    assert.ok(impJson.reference.sha256.length === 64);
+    assert.equal(impJson.reference.image, undefined);
   } finally {
     globalThis.fetch = oldFetch;
   }
