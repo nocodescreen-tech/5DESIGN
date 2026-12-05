@@ -4,7 +4,7 @@ import {buildDesignIR} from '../public/modules/design-ir.mjs';
 import {compileDesignIR} from '../public/modules/design-ir-compiler.mjs';
 import {visualReportToDesignIR} from '../public/modules/visual-to-design-ir.mjs';
 
-const run=process.env.DESIGNIR_LIVE_SMOKE==='1'||process.env.VERCEL_ENV==='production'||(process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='feature/visual-analysis-design-ir');
+const run=process.env.DESIGNIR_LIVE_SMOKE==='1'||process.env.VERCEL_ENV==='production'||(process.env.VERCEL_ENV==='preview'&&['feature/visual-analysis-design-ir','fix/v11-nvidia-live-json'].includes(process.env.VERCEL_GIT_COMMIT_REF));
 function log(x){console.log('5DESIGN_LIVE_SMOKE '+JSON.stringify(x))}
 if(run){
  if(!(process.env.CLE_NVIDIA||process.env.NVIDIA_API_KEY))log({status:'skipped',reason:'provider-not-configured'});
