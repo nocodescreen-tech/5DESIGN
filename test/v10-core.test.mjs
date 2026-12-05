@@ -163,6 +163,21 @@ test('AUDIT: Supabase Storage template upload & atomic distributed rate limit RP
     assert.equal(impJson.reference.imageUrl, '/api/v10/storage/templates/NIGHTCLUB-001');
     assert.ok(impJson.reference.sha256.length === 64);
     assert.equal(impJson.reference.image, undefined);
+
+    // Test POST /api/ai/autofill
+    const { parseAutofill } = await import('../src/vercel/nvidia.mjs');
+    const parsed = parseAutofill(JSON.stringify({
+      projectName: 'Gala de Noël',
+      command: 'churcheventflyer',
+      kind: 'event',
+      emotion: 'spiritualite',
+      format: '4:5',
+      palette: ['#161A21', '#FF7900'],
+      fields: { 'Événement / produit': 'Soirée de louange', 'Lieu': 'Kinshasa' },
+    }));
+    assert.equal(parsed.projectName, 'Gala de Noël');
+    assert.equal(parsed.paletteMode, 'custom');
+    assert.equal(parsed.fields['Lieu'], 'Kinshasa');
   } finally {
     globalThis.fetch = oldFetch;
   }

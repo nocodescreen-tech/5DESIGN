@@ -46,9 +46,28 @@ globalThis.fetch = async (input, init = {}) => {
   if (url.includes('integrate.api.nvidia.com')) {
     const body = JSON.parse(init.body || '{}');
     const isLab = JSON.stringify(body).includes('forensique');
+    const isAutofill = JSON.stringify(body).includes('extraction de brief');
     if (isLab) {
       const sections = Object.fromEntries(LAB_SECTIONS.map((s) => [s, `Analyse E2E pour ${s} — observation vérifiée.`]));
       return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(sections) } }] }), { status: 200 });
+    }
+    if (isAutofill) {
+      return new Response(JSON.stringify({
+        choices: [{
+          message: {
+            content: JSON.stringify({
+              projectName: 'Concert E2E Autofill',
+              command: 'concertflyer',
+              kind: 'event',
+              mode: 'custom',
+              emotion: 'energie',
+              format: '4:5',
+              scene: 'Scène concert avec contre-jour dramatique',
+              fields: { 'Événement / produit': 'Night of Praise', 'Lieu': 'Palais du Peuple' },
+            }),
+          },
+        }],
+      }), { status: 200 });
     }
     return new Response(JSON.stringify({ choices: [{ message: { content: 'Réponse E2E Creative Copilot.' } }] }), { status: 200 });
   }

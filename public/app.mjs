@@ -61,9 +61,48 @@ $('clearChat').onclick=resetChat;$('chatStop').onclick=()=>chatController?.abort
 async function sendChat(question){
  question=question.trim();if(!question||chatBusy)return;const gen=++chatGeneration,epoch=chatProjectEpoch,seq=aiSequence;chatBusy=true;$('chatSend').disabled=true;$('chatStop').disabled=false;$('chatStatus').textContent='Connexion NVIDIA…';$('chatInput').value='';chatBubble('user',question);const bubble=chatBubble('assistant','');let answer='',model='',sources=[],finished=false;chatController=new AbortController();
  let history;try{await compactChat(false);if(gen!==chatGeneration)return;history=[...chatHistory,{role:'user',content:question.slice(0,4000)}].slice(-11)}catch(e){if(gen===chatGeneration){bubble.content.textContent='Compression impossible : '+e.message+' — dialogue conservé.';chatBusy=false;$('chatSend').disabled=false;$('chatStop').disabled=true}return}
- try{const r=await apiFetch('/api/ai/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({context:chatContext(),messages:history,mode:$('aiMode').value,research:$('chatResearch').checked,query:(creativeProfile(catalog,state()).query+' '+question).slice(0,240),stream:true}),signal:chatController.signal});if(!r.ok){const d=await r.json();throw Error(d.error||'Erreur IA')}const reader=r.body.getReader(),decoder=new TextDecoder();let buffer='';for(;;){const {value,done}=await reader.read();if(done)break;if(gen!==chatGeneration){await reader.cancel();return}buffer+=decoder.decode(value,{stream:true});const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){if(!line)continue;const d=JSON.parse(line);if(d.type==='meta'){model=d.model;sources=d.sources||[];$('chatStatus').textContent=model}else if(d.type==='delta'){answer+=d.text;bubble.content.textContent=answer;$('chatMessages').scrollTop=$('chatMessages').scrollHeight}else if(d.type==='done')finished=true;else if(d.type==='error')throw Error(d.error)}}if(!finished||!answer.trim())throw Error('Réponse incomplète');chatHistory=[...history,{role:'assistant',content:answer.slice(0,4000)}];updateContextMeter();apiFetch('/api/v10/conversations/conv_'+encodeURIComponent(currentId||'default'),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({projectId:currentId||'default',messages:chatHistory.slice(-12)})}).catch(()=>{});creativeSuggestion=answer;const actions=el('div',null,'actions');actions.append(btn('Copier',()=>copy(answer)),btn('Intégrer comme conseil',()=>{if(epoch!==chatProjectEpoch||seq!==aiSequence){notify('Le projet a changé : demande un conseil actualisé.');return}const old=$('scene').value.trim();$('scene').value=(old?old+'\n':'')+'Conseil créatif à adapter sans modifier les données : '+answer.slice(0,2200);update();notify('Conseil ajouté à la composition.')},'primary'));bubble.box.append(actions);if(sources.length){const list=el('div',null,'chat-sources');list.append(el('small','RÉFÉRENCES WEB · TITRES / EXTRAITS'));for(const s of sources){const link=el('a',s.title);link.href=s.url;link.target='_blank';link.rel='noopener noreferrer';list.append(link)}bubble.box.append(list)}if($('chatResearch').checked&&r.headers.get('X-Research-Status')!=='ok')bubble.box.append(el('small','Recherche indisponible : réponse sans sources web.'));$('chatStatus').textContent='Réponse terminée · '+model;
+ try{const r=await apiFetch('/api/ai/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({context:chatContext(),messages:history,mode:$('aiMode').value,research:$('chatResearch').checked,query:(creativeProfile(catalog,state()).query+' '+question).slice(0,240),stream:true}),signal:chatController.signal});if(!r.ok){const d=await r.json();throw Error(d.error||'Erreur IA')}const reader=r.body.getReader(),decoder=new TextDecoder();let buffer='';for(;;){const {value,done}=await reader.read();if(done)break;if(gen!==chatGeneration){await reader.cancel();return}buffer+=decoder.decode(value,{stream:true});const lines=buffer.split('\n');buffer=lines.pop();for(const line of lines){if(!line)continue;const d=JSON.parse(line);if(d.type==='meta'){model=d.model;sources=d.sources||[];$('chatStatus').textContent=model}else if(d.type==='delta'){answer+=d.text;bubble.content.textContent=answer;$('chatMessages').scrollTop=$('chatMessages').scrollHeight}else if(d.type==='done')finished=true;else if(d.type==='error')throw Error(d.error)}}if(!finished||!answer.trim())throw Error('Réponse incomplète');chatHistory=[...history,{role:'assistant',content:answer.slice(0,4000)}];updateContextMeter();apiFetch('/api/v10/conversations/conv_'+encodeURIComponent(currentId||'default'),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({projectId:currentId||'default',messages:chatHistory.slice(-12)})}).catch(()=>{});creativeSuggestion=answer;const actions=el('div',null,'actions');actions.append(btn('Copier',()=>copy(answer)),btn('Remplir les champs du Studio',()=>autofillFromMessage(question+'\n'+answer)),btn('Intégrer comme conseil',()=>{if(epoch!==chatProjectEpoch||seq!==aiSequence){notify('Le projet a changé : demande un conseil actualisé.');return}const old=$('scene').value.trim();$('scene').value=(old?old+'\n':'')+'Conseil créatif à adapter sans modifier les données : '+answer.slice(0,2200);update();notify('Conseil ajouté à la composition.')},'primary'));bubble.box.append(actions);if(sources.length){const list=el('div',null,'chat-sources');list.append(el('small','RÉFÉRENCES WEB · TITRES / EXTRAITS'));for(const s of sources){const link=el('a',s.title);link.href=s.url;link.target='_blank';link.rel='noopener noreferrer';list.append(link)}bubble.box.append(list)}if($('chatResearch').checked&&r.headers.get('X-Research-Status')!=='ok')bubble.box.append(el('small','Recherche indisponible : réponse sans sources web.'));$('chatStatus').textContent='Réponse terminée · '+model;
  }catch(e){if(gen!==chatGeneration)return;bubble.content.textContent=answer?answer+'\n[Réponse interrompue]':e.name==='AbortError'?'Réponse arrêtée.':e.message;$('chatStatus').textContent='Réponse non terminée'}finally{if(gen===chatGeneration){chatBusy=false;$('chatSend').disabled=false;$('chatStop').disabled=true}}
 }
+let previousStudioSnapshot=null;
+function applyAutofillToStudio(extracted){
+ previousStudioSnapshot=state();
+ const s=state();
+ const validCmds=new Set(commands.map(c=>c[0]));
+ const merged={
+  ...s,
+  projectName:extracted.projectName??s.projectName,
+  command:extracted.command&&validCmds.has(extracted.command)?extracted.command:s.command,
+  kind:extracted.kind??s.kind,
+  mode:extracted.mode||(extracted.fields&&Object.keys(extracted.fields).length?'custom':s.mode),
+  tone:extracted.tone??s.tone,
+  emotion:extracted.emotion&&EMOTIONS.includes(extracted.emotion)?extracted.emotion:s.emotion,
+  effectIntensity:extracted.effectIntensity??s.effectIntensity,
+  format:extracted.format??s.format,
+  support:extracted.support??s.support,
+  overlays:Array.isArray(extracted.overlays)&&extracted.overlays.length?extracted.overlays:s.overlays,
+  paletteMode:extracted.paletteMode??s.paletteMode,
+  palette:extracted.palette??s.palette,
+  scene:extracted.scene??s.scene,
+  extra:extracted.extra??s.extra,
+  fields:{...(s.fields||{}),...(extracted.fields||{})}
+ };
+ load(merged,currentId);
+ $('chatAutofillUndo').hidden=false;
+ notify('Champs du Studio et commande mis à jour depuis le message.');
+}
+async function autofillFromMessage(sourceText){
+ const text=String(sourceText||'').trim();
+ if(text.length<5)return notify('Saisis ou sélectionne un message plus détaillé.');
+ const b=$('chatAutofill');b.disabled=true;$('chatStatus').textContent='Extraction IA du brief…';
+ try{
+  const d=await aiRequest('autofill',{message:text,commands:commands.map(c=>c[0]),emotions:EMOTIONS});
+  applyAutofillToStudio(d.extracted);
+  $('chatStatus').textContent='Studio rempli · '+d.model;
+ }catch(e){$('chatStatus').textContent=e.message;notify(e.message)}finally{b.disabled=false}
+}
+$('chatAutofill').onclick=()=>{const txt=$('chatInput').value.trim()||chatHistory.slice(-2).map(m=>m.content).join('\n');autofillFromMessage(txt)};
+$('chatAutofillUndo').onclick=()=>{if(!previousStudioSnapshot)return;load(previousStudioSnapshot,currentId);previousStudioSnapshot=null;$('chatAutofillUndo').hidden=true;notify('Champs précédents restaurés.')};
 $('chatSend').onclick=()=>sendChat($('chatInput').value);$('chatInput').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat($('chatInput').value)}};document.querySelectorAll('[data-chat-prompt]').forEach(b=>b.onclick=()=>sendChat(b.dataset.chatPrompt));
 let labFile=null,labURL=null,labReport=null,labEpoch=0,savedReports=[];
 const labNames={inventory:'Inventaire et textes',geometry:'Géométrie et composition',typography:'Typographie',palette:'Palette',lighting:'Lumière et ombres',photography:'Photographie',effects:'Effets visuels',materials:'Matières',emotion:'Émotion',layers:'Calques probables',reconstruction:'Reconstruction Photoshop',uncertainty:'Incertitudes'};

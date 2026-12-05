@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,reviewBrief,creativeChat,creativeStream,validateChat,inspectRegion,compressContext} from './nvidia.mjs';
+import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,reviewBrief,creativeChat,creativeStream,validateChat,inspectRegion,compressContext,extractBriefFromMessage} from './nvidia.mjs';
 import {searchReferences} from './research.mjs';
 import { assets } from './assets.mjs';
 import { authRoute,currentUser,token,hasSession } from './auth.mjs';
@@ -50,6 +50,7 @@ export default { async fetch(req,env){
    if(p==='/api/ai/research')return json(await searchReferences(body?.query));
    if(p==='/api/ai/lab')return json(await inspectRegion(body?.image,body?.zone));
    if(p==='/api/ai/compress')return json(await compressContext(body?.messages,body?.previous));
+   if(p==='/api/ai/autofill')return json(await extractBriefFromMessage(body?.message,{commands:body?.commands,emotions:body?.emotions}));
    if(p==='/api/ai/orchestrate'){
     const intent=typeof body?.intent==='string'?body.intent:'command_pro';
     const mode=['fast','balanced','expert'].includes(body?.mode)?body.mode:'balanced';

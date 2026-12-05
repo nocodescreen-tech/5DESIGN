@@ -117,7 +117,18 @@ try:
         page.select_option("#v10ThemeSelect", "dark")
         assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "dark"
 
-        # 9. Verify Mobile Viewport (390x844) layout, no horizontal overflow, navigation works
+        # 9. Verify AI Autofill from message -> fills Studio fields & command + Undo restores
+        page.click('button[data-page="studio"]')
+        page.fill("#chatInput", "Créer une affiche concert Night of Praise au Palais du Peuple en 4:5")
+        page.click("#chatAutofill")
+        page.wait_for_selector("#chatAutofillUndo:not([hidden])", timeout=5000)
+        assert page.input_value("#projectName") == "Concert E2E Autofill"
+        assert page.input_value("#command") == "concertflyer"
+        assert "Night of Praise" in page.locator("#output").inner_text()
+        page.click("#chatAutofillUndo")
+        assert page.input_value("#projectName") == ""
+
+        # 10. Verify Mobile Viewport (390x844) layout, no horizontal overflow, navigation works
         page.set_viewport_size({"width": 390, "height": 844})
         page.click('button[data-page="studio"]')
         overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 2")
@@ -126,7 +137,7 @@ try:
         assert not page.locator("section#library").is_hidden(), "Mobile library navigation failed"
 
         assert not errors, f"Browser errors detected: {errors}"
-        print("E2E_BROWSER_PASS: All 9 desktop + mobile end-to-end browser scenarios passed with 0 errors!")
+        print("E2E_BROWSER_PASS: All 10 desktop + mobile end-to-end browser scenarios passed with 0 errors!")
         browser.close()
 finally:
     proc.terminate()
