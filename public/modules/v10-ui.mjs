@@ -83,12 +83,23 @@ function initLocalPixelLab() {
 function initReverseDesign() {
   const genBtn = $('v10ReverseGenerate');
   const expBtn = $('v10ReverseExportMd');
+  const expSvgBtn = $('v10ReverseExportSvg');
+  const expJsonBtn = $('v10ReverseExportJson');
   if (!genBtn) return;
+
+  const downloadBlob = (content, filename, mime) => {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   const render = () => {
     const mode = $('v10ReverseMode')?.value || 'content_adaptation';
     const cmdText = $('output')?.textContent || '';
-    const refSelect = $('reference')?.value || '';
     currentReverse = buildEstimatedLayerTree({
       localMetrics: lastLocalMetrics,
       comp: cmdText,
@@ -110,22 +121,14 @@ function initReverseDesign() {
       }));
     }
     if (expBtn) expBtn.disabled = false;
+    if (expSvgBtn) expSvgBtn.disabled = false;
+    if (expJsonBtn) expJsonBtn.disabled = false;
   };
 
   genBtn.onclick = render;
-  if (expBtn) {
-    expBtn.onclick = () => {
-      if (!currentReverse) return;
-      const md = exportReverseDesignMarkdown(currentReverse);
-      const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = '5design-reverse-design.md';
-      a.click();
-      URL.revokeObjectURL(url);
-    };
-  }
+  if (expBtn) expBtn.onclick = () => currentReverse && downloadBlob(exportReverseDesignMarkdown(currentReverse), '5design-reverse-design.md', 'text/markdown;charset=utf-8');
+  if (expSvgBtn) expSvgBtn.onclick = () => currentReverse && downloadBlob(generateSchematicSvg(currentReverse), '5design-reverse-schematic.svg', 'image/svg+xml;charset=utf-8');
+  if (expJsonBtn) expJsonBtn.onclick = () => currentReverse && downloadBlob(JSON.stringify(currentReverse, null, 2), '5design-reverse-design.json', 'application/json');
 }
 
 // Visual DNA Workspace
@@ -342,6 +345,39 @@ function initOverview() {
     if (elBrands) elBrands.textContent = String(savedBrands.length);
   };
   if (btn) btn.onclick = refreshOverview;
+  const orchBtn = $('v10OrchestrateBtn');
+  const orchOut = $('v10OrchestrateOut');
+  if (orchBtn && orchOut) {
+    orchBtn.onclick = async () => {
+      orchBtn.disabled = true;
+      orchOut.hidden = false;
+      orchOut.textContent = 'Exécution des agents spécialisés…';
+      try {
+        const r = await fetch('/api/ai/orchestrate', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            intent: 'command_pro',
+            mode: $('aiMode')?.value || 'balanced',
+            context: { query: $('command')?.value || '', brief: $('output')?.textContent?.slice(0, 2000) || '' },
+          }),
+        });
+        const d = await r.json();
+        if (!r.ok) throw Error(d.error || 'Orchestration impossible');
+        orchOut.textContent = JSON.stringify({
+          agentsExecuted: `${d.completedAgents}/${d.totalAgents}`,
+          knowledge: d.retrievedKnowledge,
+          synthesis: d.synthesis,
+          qualityReport: d.qualityReport,
+          contradictions: d.contradictions,
+        }, null, 2);
+      } catch (e) {
+        orchOut.textContent = e.message;
+      } finally {
+        orchBtn.disabled = false;
+      }
+    };
+  }
   refreshOverview();
 }
 
