@@ -13,7 +13,7 @@ function intersect(a,b){
 }
 const overlapRatio=(a,b)=>{const i=area(intersect(a,b));return i/(area(a)+area(b)-i||1);};
 const unit={x:0,y:0,width:1,height:1};
-const canonicalObject=x=>['stylus','phone','interface-strip','prop','other'].includes(x)?x:'prop';
+const canonicalObject=x=>['stylus','phone','interface-strip','hand','game-controller','ledge','prop','other'].includes(x)?x:'prop';
 function cropBounds(region,measured){
  if(region.zone==='global'&&!region.bounds)return unit;
  const b=region.bounds,w=measured?.width,h=measured?.height;
@@ -41,9 +41,10 @@ export function collectVisualObservations(report){
  const keys=new Map(), kept=[];
  for(const item of candidates){
   const similar=kept.find(e=>e.role===item.role&&(!e.object||!item.object||e.object===item.object)&&overlapRatio(e.box,item.box)>=.61);
-  if(similar&&!similar.lines?.length&&item.lines?.length)similar.lines=item.lines;
+  // Never complete a global title with letters from a cropped copy.
+  if(similar&&similar.zone!=='global'&&!similar.lines?.length&&item.lines?.length)similar.lines=item.lines;
   keys.set(item.key,similar?.key??item.key);
-  if(!similar)kept.push(item);
+  if(!similar&&!(item.zone!=='global'&&['game-controller','ledge'].includes(item.object)&&kept.some(e=>e.zone==='global'&&e.object===item.object)))kept.push(item);
  }
  return {elements:kept.slice(0,64),occlusions:occlusions.map(o=>({...o,front:keys.get(o.front)??o.front,back:keys.get(o.back)??o.back}))};
 }
@@ -63,17 +64,20 @@ function setObservedMask(ir,frontLayer,backLayer,frontBox,backBox,mapping,mask){
  if(!frontLayer||!backLayer||frontLayer.zIndex<=backLayer.zIndex||!mask)return false;
  const actualOverlap=intersect(frontBox,backBox);
  if(!area(actualOverlap))return false;
- const box=intersect(relative(mask.box,mapping),actualOverlap);
+ let box=intersect(relative(mask.box,mapping),actualOverlap);
  const size=area(backBox), limit=ir.qualityRules.maxHeadlineOcclusion;
- if(box.width<.001||box.height<.001||area(box)/size>limit)return false;
+ if(box.width<.001||box.height<.001)return false;
  const typography=ir.typography.find(t=>t.elementId===backBox.id);
  if(!typography)return false;
  if(mask.line!==undefined){
   if(mask.line<1||mask.line>typography.lines)return false;
   const h=backBox.height/typography.lines;
   const row={x:backBox.x,y:backBox.y+(mask.line-1)*h,width:backBox.width,height:h};
-  if(area(intersect(box,row))/area(box)<.84||area(box)/area(row)>.42)return false;
+  const clipped=intersect(box,row);
+  if(area(clipped)/area(box)<.75||area(clipped)/area(row)>.42)return false;
+  box=clipped;
  }
+ if(area(box)/size>limit||box.width<.001||box.height<.001)return false;
  const prior=ir.occlusion.filter(o=>o.backLayer===backLayer.id).reduce((s,o)=>s+o.maxCoverage,0);
  const maxCoverage=round(area(box)/size);
  if(prior+maxCoverage>limit+.000001)return false;
@@ -99,10 +103,11 @@ export function referenceLineBreaks(text,lines){
  }
  return text.slice(offset).trim()?null:cuts;
 }
-function insertion(ir,element,index,mapping){
+function insertion(ir,element,index,mapping,{underTitle=false}={}){
  const id='visual-decor-'+index,eb=relative(element.box,mapping),isForeground=element.role==='foreground',shadow=element.role==='contact-shadow';
- const z=shadow?320+index:isForeground?760+index:120+index;
- const group=isForeground?'foreground':'midground';
+ const titleZ=ir.layerGraph.find(l=>l.id==='layer-headline')?.zIndex??350;
+ const z=underTitle?titleZ-20+index:shadow?320+index:isForeground?760+index:120+index;
+ const group=isForeground&&!underTitle?'foreground':'midground';
  ir.spatialElements.push({id,type:shadow?'effect':'shape',role:shadow?'effect':'shape',...eb,anchor:'top-left',rotation:element.rotation??0,zIndex:z,alignment:'center',boundingBox:eb,...(element.object?{objectKind:canonicalObject(element.object)}:{}),safeArea:true,margins:0,visibleArea:1,overlapRules:[]});
  ir.layerGraph.push({id,type:shadow?'contact-shadow':isForeground?'foreground':'vector-shape',elementId:id,zIndex:z,group,dependsOn:['background'],effectIds:[],blend:shadow?'multiply':'normal',opacity:shadow?.25:1,maskIds:[],occludes:[]});
 }
@@ -117,6 +122,8 @@ export function visualReportToDesignIR(base,report,{locks={}}={}){
  const compositionWeight=locks.composition?0:weights.composition;
  const layerWeight=locks.layers?0:weights.layers;
  const best=new Map(VISUAL_ROLES.map(role=>[role,observations.elements.find(x=>x.role===role)]));
+ const realTitle=observations.elements.filter(x=>x.role==='headline').sort((a,b)=>(b.zone==='global')-(a.zone==='global')||area(b.box)-area(a.box))[0];
+ if(realTitle)best.set('headline',realTitle);
  const itemByRole=role=>ir.spatialElements.find(e=>e.role===role);
  const hero=best.get('subject'),title=best.get('headline'),sub=best.get('subtitle');
  const put=(next,element,observation)=>{
@@ -132,10 +139,13 @@ export function visualReportToDesignIR(base,report,{locks={}}={}){
  const typeWeight=locks.typography?0:(weights.typography??1);
  if(typeWeight>=.5&&title?.lines?.length&&!ir.typography.find(t=>t.role==='headline')?.lineBreaks?.length){
   const next=structuredClone(ir), t=next.typography.find(x=>x.role==='headline');
-  const cuts=t&&referenceLineBreaks(t.text,title.lines);
+  const exactCuts=t&&referenceLineBreaks(t.text,title.lines);
+  // Copy the line count, not the wording, when adapting a reviewed/whole-image headline.
+  const match=t&&title.zone==='global'&&title.lines.length===2&&/^\S+(\s+)\S/u.exec(t.text);
+  const cuts=exactCuts||(match?[match[0].length-1]:null);
   if(cuts?.length){
    t.lineBreaks=cuts;t.lines=cuts.length+1;
-   next.provenance.push({path:'/typography/'+t.id+'/lineBreaks',source:evidenceSource,detail:'Disposition en lignes observée ; les caractères du texte exact restent inchangés.'});
+   next.provenance.push({path:'/typography/'+t.id+'/lineBreaks',source:evidenceSource,detail:exactCuts?'Disposition en lignes observée ; les caractères du texte exact restent inchangés.':'Deux lignes adaptées au texte du projet, sans importer le texte de référence.'});
    if(!tryNext(next,1))notices.push('Les lignes de référence ne peuvent pas être appliquées à ce titre.');
   }else notices.push('Césures de référence non appliquées : les lignes observées ne correspondent pas au texte exact.');
  }
@@ -151,6 +161,14 @@ export function visualReportToDesignIR(base,report,{locks={}}={}){
    const found=useHero&&useTitle&&observations.occlusions.find(o=>o.front===hero.key&&o.back===title.key);
    if(found&&layerWeight>=.5){
     if(!setObservedMask(next,next.layerGraph.find(l=>l.id==='subject'),next.layerGraph.find(l=>l.id==='layer-headline'),H,T,mapping,found))return false;
+   }else if(useHero&&useTitle&&layerWeight>=.5&&hero.zone==='global'&&title.zone==='global'&&hero.order<title.order){
+    // Global evidence explicitly places the portrait behind the title. A box
+    // overlap here is not an occlusion of text. Keep the measured boxes.
+    const layer=next.layerGraph.find(l=>l.id==='subject'),textLayer=next.layerGraph.find(l=>l.id==='layer-headline');
+    layer.zIndex=textLayer.zIndex-40;H.zIndex=layer.zIndex;
+    for(const [i,dep] of next.layerGraph.filter(l=>layer.dependsOn.includes(l.id)&&l.type==='contact-shadow'&&l.zIndex>=layer.zIndex).entries()){
+     dep.zIndex=layer.zIndex-12+i;next.spatialElements.find(e=>e.id===dep.elementId).zIndex=dep.zIndex;
+    }
    }else if(useTitle&&!useHero&&(hero?.object||observations.elements.some(e=>e.role==='foreground'&&e.object==='phone'))){
     // Refit only the generic, unmeasured hero placeholder; an observed hero is never moved silently.
     const right=mapping.x+mapping.width-(T.x+T.width)-.02;
@@ -174,7 +192,7 @@ export function visualReportToDesignIR(base,report,{locks={}}={}){
   put(next,e,sub);
   if(!tryNext(next,1))notices.push('Cadre du sous-titre ignoré : zone de lecture incompatible.');
  }
- const deco=(layerWeight>=.5?observations.elements:[]).filter(e=>['shape','contact-shadow','foreground'].includes(e.role)).slice(0,6);
+ const deco=(layerWeight>=.5?observations.elements:[]).filter(e=>['shape','contact-shadow','foreground'].includes(e.role)&&area(e.box)<.99).sort((a,b)=>Number(['game-controller','ledge','hand'].includes(b.object))-Number(['game-controller','ledge','hand'].includes(a.object))).slice(0,6);
  const occupied=ir.spatialElements.filter(e=>e.type==='text');
  for(const [i,e] of deco.entries()){
   const box=relative(e.box,mapping);
@@ -183,9 +201,10 @@ export function visualReportToDesignIR(base,report,{locks={}}={}){
   const repeated=e.object&&next.spatialElements.some(x=>x.objectKind===canonicalObject(e.object)&&overlapRatio(x,box)>.88);
   if(repeated)continue;
   let suffix=i+1;while(next.spatialElements.some(x=>x.id==='visual-decor-'+suffix))suffix++;
-  insertion(next,e,suffix,mapping);
+  const underTitle=e.object==='ledge'&&title&&e.zone===title.zone&&e.order<title.order;
+  insertion(next,e,suffix,mapping,{underTitle});
   const layerId='visual-decor-'+suffix;
-  if(e.role==='foreground'&&occupied.some(t=>area(intersect(box,t))/area(t)>.02)){
+  if(e.role==='foreground'&&!underTitle&&occupied.some(t=>area(intersect(box,t))/area(t)>.02)){
    const front=next.layerGraph.find(l=>l.id===layerId),frontBox=next.spatialElements.find(x=>x.id===layerId);
    const headline=next.spatialElements.find(x=>x.role==='headline');
    const hasOtherText=occupied.some(t=>t.role!=='headline'&&area(intersect(box,t))/area(t)>.02);
