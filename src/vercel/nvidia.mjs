@@ -213,6 +213,16 @@ function labProviderIssue(error){
  const code=providerCode==='NVIDIA_HTTP_429'?'rate_limit':providerCode==='NVIDIA_NETWORK_OR_TIMEOUT'?'network_or_timeout':providerCode==='NVIDIA_INVALID_RESPONSE'?'invalid_provider_response':'provider_error';
  return {code,providerCode};
 }
+// Shared provider adapter for two narrowly scoped evidence checks.
+export async function readFlyerEvidence(systemPrompt,userInstruction,images,env){
+ if(!Array.isArray(images)||!images.length||images.length>2||!images.every(validateImage))throw Error('NVIDIA_INVALID_IMAGE');
+ const j=await request('/chat/completions',{model:VERIFIED_PRIMARY,stream:false,temperature:0,chat_template_kwargs:{enable_thinking:false},max_tokens:2100,
+  messages:[{role:'system',content:systemPrompt},{role:'user',content:[{type:'text',text:userInstruction},...images.map(image=>({type:'image_url',image_url:{url:image}}))]}]
+ },env,33000);
+ const choice=j.choices?.[0],body=choice?.message?.content;
+ if(choice?.finish_reason==='length'||typeof body!=='string'||body.length>24000)throw Error('NVIDIA_EVIDENCE_INCOMPLETE');
+ return body;
+}
 export async function inspectSourceArtwork(image,env){
  if(!validateImage(image))throw Error('NVIDIA_INVALID_IMAGE');
  const j=await request('/chat/completions',{model:VERIFIED_PRIMARY,stream:false,temperature:.05,chat_template_kwargs:{enable_thinking:false},max_tokens:4800,

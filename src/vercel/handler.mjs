@@ -1,7 +1,9 @@
+import {verifySmallText} from './small-text-verification.mjs';
+import {compareReferenceRender} from './reference-render-compare.mjs';
 import {inspectRenderEvidence} from '../validation/render-review.mjs';
 import { compileDesignIR } from '../../public/modules/design-ir-compiler.mjs';
 import { createHash } from 'node:crypto';
-import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,reviewBrief,reviewDesignIR,reviewRenderedImage,creativeChat,creativeStream,validateChat,inspectSourceArtwork,inspectRegion,compressContext,extractBriefFromMessage} from './nvidia.mjs';
+import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,reviewBrief,reviewDesignIR,reviewRenderedImage,creativeChat,creativeStream,validateChat,validateImage,readFlyerEvidence,inspectSourceArtwork,inspectRegion,compressContext,extractBriefFromMessage} from './nvidia.mjs';
 import {searchReferences} from './research.mjs';
 import { assets } from './assets.mjs';
 import { authRoute,currentUser,token,hasSession } from './auth.mjs';
@@ -14,7 +16,7 @@ import { extractClientInfo, checkIpRateLimit, hasSuspiciousPath, logSecurityEven
 const dbClient = createDbClient;
 const V10_DOMAINS = new Set(['collections', 'visual_reports', 'visual_dna', 'knowledge', 'conversations', 'context_summaries', 'brands', 'campaigns', 'quality_reviews', 'research_sessions', 'creative_preferences']);
 const aiLimits=new Map();
-function allowAI(id,path){const now=Date.now();for(const [k,v] of aiLimits)if(v.until<=now)aiLimits.delete(k);const k=id+':'+path,v=aiLimits.get(k)||{n:0,until:now+60000};if(v.n>=(path.endsWith('/lab')?6:path.endsWith('/compress')?3:path.endsWith('/chat')?8:path.endsWith('/generate')?3:path.endsWith('/source-artwork')?2:1)||aiLimits.size>5000)return false;v.n++;aiLimits.set(k,v);return true}
+function allowAI(id,path){const now=Date.now();for(const [k,v] of aiLimits)if(v.until<=now)aiLimits.delete(k);const k=id+':'+path,v=aiLimits.get(k)||{n:0,until:now+60000};if(v.n>=(path.endsWith('/lab')?6:path.endsWith('/compress')?3:path.endsWith('/chat')?8:path.endsWith('/generate')?3:(path.endsWith('/source-artwork')||path.endsWith('/verify-small-text')||path.endsWith('/compare-flyer'))?2:1)||aiLimits.size>5000)return false;v.n++;aiLimits.set(k,v);return true}
 const ns=new Set(['projects','references','favorites']);
 const headers={'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Strict-Transport-Security':'max-age=63072000; includeSubDomains; preload','Permissions-Policy':'camera=(), microphone=(), geolocation=(), payment=(), usb=()','X-Permitted-Cross-Domain-Policies':'none','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8',...extra}});
@@ -41,7 +43,7 @@ export default { async fetch(req,env){
   if(req.method!=='POST')return json({error:'Méthode non autorisée'},405);
   if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin){logSecurityEvent('CSRF_BLOCK',req,{userId:user.id,status:403});return json({error:'Origine interdite'},403);}
   if(!req.headers.get('content-type')?.startsWith('application/json'))return json({error:'JSON requis'},415);
-  let body;try{body=await boundedBody(req,p==='/api/ai/review-render'?384*1024:p==='/api/ai/compare'?300*1024:128*1024)}catch{return json({error:'JSON invalide'},400)}
+  let body;try{body=await boundedBody(req,p==='/api/ai/review-render'?384*1024:p==='/api/ai/compare-flyer'?360*1024:p==='/api/ai/verify-small-text'?200*1024:p==='/api/ai/compare'?300*1024:128*1024)}catch{return json({error:'JSON invalide'},400)}
   const allowed=String(process.env.NVIDIA_ALLOWED_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(allowed.length&&!allowed.includes(String(user.email||'').toLowerCase()))return json({error:'Accès IA non autorisé'},403);
   const perMin=p.endsWith('/lab')?6:p.endsWith('/compress')?3:p.endsWith('/chat')?8:p.endsWith('/generate')?3:2;
@@ -69,6 +71,18 @@ export default { async fetch(req,env){
    }
    if(p==='/api/ai/review'){if(typeof body?.original!=='string'||typeof body?.command!=='string'||body.original.length>12000||body.command.length>24000)return json({error:'Brief invalide'},400);return json(await reviewBrief(body.original,body.command))}
    if(p==='/api/ai/research')return json(await searchReferences(body?.query));
+   if(p==='/api/ai/verify-small-text'){
+    try{return json(await verifySmallText(body?.images,readFlyerEvidence));}
+    catch(e){if(e.message==='NVIDIA_INVALID_IMAGE')return json({error:'Les deux recadrages doivent être des images valides.'},400);throw e;}
+   }
+   if(p==='/api/ai/compare-flyer'){
+    try{
+     const sheet=body?.pairedPreview;
+     if(sheet!==undefined&&!validateImage(sheet))return json({error:'Aperçu comparatif non valide.'},400);
+     const review=(system,instruction,images)=>readFlyerEvidence(system,sheet?instruction+'\nVue fournie : une planche comparative unique, l’ORIGINAL à GAUCHE et le RENDU à DROITE. La bordure claire et les légendes de la planche ne font pas partie des flyers.':instruction,sheet?[sheet]:images);
+     return json(await compareReferenceRender(body,review));
+    }catch(e){if(/^INVALID_COMPARISON_/.test(e.message))return json({error:'Images, dimensions ou brief non valides pour la comparaison.'},400);throw e;}
+   }
    if(p==='/api/ai/source-artwork'){
     try{return json(await inspectSourceArtwork(body?.image));}
     catch(e){if(e.message==='NVIDIA_INVALID_IMAGE')return json({error:e.message},400);throw e;}

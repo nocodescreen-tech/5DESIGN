@@ -1,3 +1,4 @@
+import {mountFlyerEvidence} from './modules/flyer-evidence.mjs';
 import {briefFromLabReport,labBriefSections} from './modules/lab-report-brief.mjs';
 import {cleanSourceLayout} from './modules/source-layout.mjs';
 import {makeOriginalDesignIR,originalFingerprint,originalTypes,maxOriginalBytes} from './modules/original-artwork.mjs';
@@ -190,7 +191,8 @@ const reviewApply=btn('Appliquer cette correction',()=>changeReview(false),'prim
 const reviewReset=btn('Rétablir cette rubrique',()=>changeReview(true),'secondary');
 const reviewActions=el('div',null,'actions');reviewActions.append(reviewApply,reviewReset);
 reviewPanel.append(el('summary','Relire et corriger le brief'),el('p','Corrige une rubrique à partir de ton affiche. Tes corrections restent dans ce navigateur ; exporte le brief pour les garder. Le rapport du Labo n’est jamais modifié.','muted'),reviewHint,reviewLabel('Zone de l’affiche',reviewZone),reviewLabel('Rubrique à corriger',reviewSection),reviewLabel('Texte du brief',reviewText),reviewOriginal,reviewActions);
-originalPanel.append(originalHeading,originalCaption,originalPreview,originalActions,reviewPanel,originalText);
+const evidence=mountFlyerEvidence({getDraft:()=>originalDraft,getOriginal:report=>labFileReportId===report.id?labFile:null,run:aiRequest,copy});
+originalPanel.append(originalHeading,originalCaption,originalPreview,originalActions,reviewPanel,evidence.panel,originalText);
 function reviewList(report){return reportReviews.get(report.id)??[];}
 function reviewFields(resetSection=false){
  if(!originalDraft?.reportOnly)return;
@@ -224,7 +226,7 @@ function refreshReviewHint(){
 }
 
 $('designIRPanel').before(originalPanel);
-function clearOriginalBrief(){originalRun++;if(originalDraft?.url)URL.revokeObjectURL(originalDraft.url);originalDraft=null;originalPreview.removeAttribute('src');originalText.textContent='';originalCaption.textContent='';originalPanel.hidden=true;reviewPanel.hidden=true;reviewPanel.open=false;$('studio').classList.remove('source-brief-active');}
+function clearOriginalBrief(){originalRun++;if(originalDraft?.url)URL.revokeObjectURL(originalDraft.url);originalDraft=null;originalPreview.removeAttribute('src');originalText.textContent='';originalCaption.textContent='';originalPanel.hidden=true;reviewPanel.hidden=true;reviewPanel.open=false;evidence.panel.hidden=true;evidence.reset();$('studio').classList.remove('source-brief-active');}
 const originalInput=el('input');originalInput.type='file';originalInput.accept=originalTypes.join(',');originalInput.hidden=true;originalInput.id='originalReattach';originalInput.setAttribute('aria-label','Rattacher le fichier original');
 const originalButton=btn('Envoyer l’original au brief',()=>{
  if(!labReport?.regions.some(r=>Object.keys(r.sections??{}).length))return;
@@ -254,7 +256,7 @@ const reportButton=btn('Envoyer l’analyse au brief',()=>{
   originalText.textContent=compiled.brief;
   originalCopy.textContent='Copier le brief d’analyse';originalJSON.textContent='Exporter le JSON du brief';
   originalPreview.hidden=true;downloadSource.hidden=true;
-  reviewPanel.hidden=false;
+  reviewPanel.hidden=false;evidence.panel.hidden=false;
   select(reviewZone,compiled.data.zones.filter(z=>Object.keys(z.sections).length).map(z=>[z.id,z.label]),'global');
   reviewFields(true);refreshReviewHint();
   originalPanel.hidden=false;$('studio').classList.add('source-brief-active');show('studio');originalPanel.scrollIntoView({block:'start'});
