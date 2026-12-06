@@ -144,3 +144,5 @@ aside nav button { padding: 9px 11px; font-size: 12px; }
 .source-review[hidden]{display:none}
 .source-review label{display:block;margin:.5rem 0}
 .source-review textarea,.source-review select{max-width:100%}
+
+.source-evidence{margin:1rem 0}.source-evidence[hidden]{display:none}.source-evidence label{display:block;margin:.5rem 0}.source-evidence input,.source-evidence select{max-width:100%}.source-evidence img[hidden]{display:none}

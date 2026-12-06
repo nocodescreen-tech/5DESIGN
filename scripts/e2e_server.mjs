@@ -7,7 +7,7 @@ import { LAB_SECTIONS } from '../src/vercel/nvidia.mjs';
 const docs = new Map();
 const user = { id: '11111111-1111-4111-8111-111111111111', email: 'e2e@5design.test' };
 
-let sourceScanCount=0;
+let sourceScanCount=0, detailPass=0;
 globalThis.fetch = async (input, init = {}) => {
   const url = String(input);
   if (url.includes('/auth/v1/user')) {
@@ -48,6 +48,16 @@ globalThis.fetch = async (input, init = {}) => {
     const body = JSON.parse(init.body || '{}');
     const isLab = JSON.stringify(body).includes('forensique');
     const isAutofill = JSON.stringify(body).includes('extraction de brief');
+    if(body.messages[0]?.content.startsWith('Vérification des petits textes imprimés')){
+      const lines=['14 FÉVRIER','Tél. 00 123 '+(++detailPass%2?'47':'48')];
+      return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({lines,uncertainCount:0})}}]}));
+    }
+    if(body.messages[0]?.content.startsWith('Contrôle de fidélité visuelle')){
+      const userText=body.messages[1]?.content[0]?.text??'';
+      const correctSheet=/ORIGINAL à GAUCHE et le RENDU à DROITE/.test(userText)&&body.messages[1].content.filter(x=>x.type==='image_url').length===1;
+      const findings=correctSheet?[{kind:'absent',detail:'Le minibus de l’original manque dans le rendu.'}]:[];
+      return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({status:'complete',findings})}}]}));
+    }
     if (body.messages[0]?.content.includes('Analyse de reconstruction, à partir de CETTE image')){
       const exq=++sourceScanCount===2;
       const scene=exq?'Route et minibus, coureur au centre.':'Personne derrière un panneau avec une manette.';

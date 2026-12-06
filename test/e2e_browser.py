@@ -280,6 +280,19 @@ try:
                 assert json.loads(unchanged_report.value.path().read_text())["regions"][0]["sections"]["inventory"] == required
                 page.get_by_role("button", name="Rétablir cette rubrique", exact=True).click()
                 assert "Manette réellement visible" not in page.locator("#originalBriefText").inner_text()
+            if i == 1:
+                rendered_file = Path(os.environ.get("PLAYWRIGHT_COMPARISON_RENDER", ROOT / "test" / "fixtures" / "design-ir-live.jpg"))
+                page.get_by_text("Vérifier les textes et le rendu", exact=True).click()
+                page.set_input_files("#flyerEvidenceSource", file)
+                page.get_by_role("button", name="Vérifier les petits textes", exact=True).click()
+                page.locator("#flyerEvidenceResult").get_by_text("14 FÉVRIER", exact=True).wait_for(timeout=8000)
+                evidence_text = page.locator("#flyerEvidenceResult").inner_text()
+                assert "non concordant" in evidence_text and not "Tél. 00 123" in evidence_text
+                assert "14 FÉVRIER" not in page.locator("#originalBriefText").inner_text()
+                page.set_input_files("#flyerEvidenceRender", rendered_file)
+                page.get_by_role("button", name="Comparer le rendu à l’original et au brief", exact=True).click()
+                page.locator("#flyerEvidenceResult").get_by_text("Le minibus de l’original manque dans le rendu.", exact=False).wait_for(timeout=8000)
+                assert "Cadrage mesuré" in page.locator("#flyerEvidenceResult").inner_text()
             page.get_by_role("button", name="Fermer et libérer l’image").click()
             with page.expect_file_chooser() as attach:
                 page.get_by_role("button", name="Vérifier sur l’image originale", exact=True).click()

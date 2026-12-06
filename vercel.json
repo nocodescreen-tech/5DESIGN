@@ -57,7 +57,7 @@
       "destination": "/api/studio?__studio_path=api/:namespace/:id"
     },
     {
-      "source": "/api/ai/:action(models|benchmark|generate|vision|concepts|compare|review|review-design|review-render|research|chat|lab|compress|orchestrate|autofill)",
+      "source": "/api/ai/:action(models|benchmark|generate|vision|concepts|compare|review|review-design|review-render|source-artwork|verify-small-text|compare-flyer|research|chat|lab|compress|orchestrate|autofill)",
       "destination": "/api/studio?__studio_path=api/ai/:action"
     },
     {
