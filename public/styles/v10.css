@@ -128,3 +128,10 @@ aside nav button { padding: 9px 11px; font-size: 12px; }
   aside nav button { flex: 0 0 auto; padding: 7px 10px; }
   .nav-section { display: none; }
 }
+
+/* Native-ratio original brief: the raster is never cropped or stretched. */
+.original-brief{margin:1rem 0;padding:clamp(.75rem,3vw,1.5rem);min-width:0;border:1px solid currentColor;border-radius:12px}
+.original-brief[hidden]{display:none}
+.original-brief img{display:block;max-width:100%;width:auto;height:auto;max-height:70vh;object-fit:contain;margin:1rem auto}
+.original-brief .actions{display:flex;flex-wrap:wrap;gap:.5rem}
+.original-brief pre{white-space:pre-wrap;overflow-wrap:anywhere}

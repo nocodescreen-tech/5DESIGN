@@ -1,6 +1,6 @@
 import {textLayout} from './design-text-layout.mjs';
 import {schemaIssues} from './design-ir-schema.mjs';
-import {contrast,deriveDesignIR,normalizeCanvas} from './design-ir.mjs';
+import {contrast,deriveDesignIR,normalizeCanvas,makeExactCanvas} from './design-ir.mjs';
 
 const code=(name,severity,message,path)=>({code:name,severity,message,path});
 const bbox=e=>({x:e.x,y:e.y,width:e.width,height:e.height});
@@ -15,7 +15,13 @@ export function inspectDesignIR(ir,{expectedContent}={}){
  const warn=(n,m,p)=>add(n,'warning',m,p);
  function index(list,label){const m=new Map();for(const item of list){if(m.has(item.id))bad('duplicate-id','Identifiant dupliqué : '+item.id,label);m.set(item.id,item)}return m}
  const elements=index(ir.spatialElements,'/spatialElements'), texts=index(ir.typography,'/typography'), layers=index(ir.layerGraph,'/layerGraph'), masks=index(ir.masks,'/masks'), effects=index(ir.opticalEffects,'/opticalEffects'), contents=index(ir.content,'/content');
- const frame=normalizeCanvas(ir.canvas.ratio), full={x:0,y:0,width:1,height:1};
+ const exact=ir.sourceArtwork;
+ const frame=exact?makeExactCanvas(ir.canvas.width,ir.canvas.height):normalizeCanvas(ir.canvas.ratio), full={x:0,y:0,width:1,height:1};
+ if(exact){
+  const e=elements.get(exact.elementId), layer=[...layers.values()][0];
+  if(!frame||frame.ratio!==ir.canvas.ratio||ir.referencePolicy.sourceSize.width!==ir.canvas.width||ir.referencePolicy.sourceSize.height!==ir.canvas.height||ir.referencePolicy.mode!=='authorized-reproduction')bad('original-frame','Le canevas doit garder les dimensions de l’original.','/canvas');
+  if(!e||e.type!=='photo'||!contained(full,bbox(e))||e.rotation!==0||e.visibleArea!==1||elements.size!==1||layers.size!==1||layer.elementId!==e.id||layer.opacity!==1||layer.blend!=='normal'||ir.content.length||ir.typography.length||ir.masks.length||ir.opticalEffects.length||ir.photography.mode!=='preserve')bad('original-layer','L’original doit rester l’unique calque intégral, sans transformation, retouche ni texte recréé.','/sourceArtwork');
+ }
  if(!frame||(/^[0-9]/.test(ir.canvas.ratio)?frame.width*ir.canvas.height!==frame.height*ir.canvas.width:Math.abs(frame.width/frame.height-ir.canvas.width/ir.canvas.height)>.001))bad('ratio-conflict','Dimensions incohérentes avec le ratio déclaré.','/canvas');
  if(ir.referencePolicy.mode==='authorized-reproduction'&&(!ir.referencePolicy.id||!ir.referencePolicy.authorizationConfirmed))bad('reference-conflict','Reproduction non confirmée.','/referencePolicy');
  if(!contained(ir.canvas.safeArea,full))bad('safe-area','Zone sûre hors du canevas.','/canvas/safeArea');
@@ -118,6 +124,11 @@ const safeHeading=s=>String(s).replace(/[\r\n\u2028\u2029]+/g,' ').trim();
 export function compileDesignIR(ir,options={}){
  const issues=inspectDesignIR(ir,options), valid=!issues.some(i=>i.severity==='error');
  if(!valid)return {valid,issues,outputs:null};
+ if(ir.sourceArtwork){
+  const {width,height,ratio}=ir.canvas,{fileName,sha256}=ir.sourceArtwork;
+  const brief=['BRIEF · REPRODUCTION À L’IDENTIQUE','Source jointe : '+fileName.replace(/[\r\n]/g,' '),'Canevas natif : '+width+' × '+height+' px ('+ratio+').','Placer l’image originale sur un seul calque, à x=0, y=0 et à 100 %. Exporter le fichier source sans le régénérer ni le recomprimer.','Garder tous les pixels, textes, logos, informations et superpositions visibles. Aucun recadrage, ajout, traduction, effet ou retouche. Le rapport d’analyse guide la lecture ; il ne remplace pas le fichier.','SHA-256 : '+sha256].join('\n');
+  return {valid,issues,outputs:{brief,json:JSON.stringify(ir,null,2)}};
+ }
  const layers=sorted(ir);
  const objectNames={'game-controller':'manette de jeu','ledge':'panneau / rebord','hand':'main'};
  const layerNames=Object.fromEntries(layers.map(l=>{const o=ir.spatialElements.find(e=>e.id===l.elementId)?.objectKind;return [l.id,(objectNames[o]?objectNames[o]+' ('+l.id+')':l.id)];}));

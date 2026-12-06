@@ -3,6 +3,8 @@ import subprocess
 import sys
 import time
 import base64
+import hashlib
+import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -196,6 +198,47 @@ try:
         page.get_by_role("button", name="Appliquer le plan vérifié").click()
         page.get_by_text("Plan vérifié appliqué au brouillon", exact=False).wait_for(timeout=5000)
         assert "Bon week-end" in page.locator("#output").inner_text()
+
+        # Exact original Lab → Brief: preserve the original bytes and native canvas.
+        original = Path(os.environ.get("PLAYWRIGHT_ORIGINAL_FLYER", ROOT / "test" / "fixtures" / "design-ir-live.jpg"))
+        original_bytes = original.read_bytes()
+        original_hash = hashlib.sha256(original_bytes).hexdigest()
+        page.check("#labHoldOriginal")
+        page.set_input_files("#labImage", original)
+        page.select_option("#labMode", "detailed")
+        page.click("#labAnalyze")
+        page.get_by_text("original en mémoire, prêt à transférer", exact=False).wait_for(timeout=10000)
+        native = page.locator("#labPreview").evaluate("(img) => [img.naturalWidth, img.naturalHeight]")
+        page.get_by_role("button", name="Envoyer l’original au brief").click()
+        page.locator("#originalBrief").wait_for(timeout=5000)
+        assert page.locator("#labPreview").is_hidden()
+        assert page.locator("#originalPreview").evaluate("(img) => img.decode().then(() => [img.naturalWidth,img.naturalHeight])") == native
+        assert f"{native[0]} × {native[1]} px" in page.locator("#originalCaption").inner_text()
+        assert "fichier vérifié par empreinte" in page.locator("#originalCaption").inner_text()
+        with page.expect_download() as native_download:
+            page.get_by_role("button", name="Télécharger l’original", exact=True).click()
+        assert native_download.value.path().read_bytes() == original_bytes
+        with page.expect_download() as design_download:
+            page.get_by_role("button", name="Exporter le JSON DesignIR", exact=True).click()
+        original_ir = json.loads(design_download.value.path().read_text())
+        assert original_ir["canvas"]["width"] == native[0] and original_ir["canvas"]["height"] == native[1]
+        assert original_ir["sourceArtwork"]["sha256"] == original_hash
+        assert original_ir["spatialElements"][0]["boundingBox"] == {"x":0,"y":0,"width":1,"height":1}
+        assert len(original_ir["layerGraph"]) == 1
+        with page.expect_download() as report_download:
+            page.get_by_role("button", name="Exporter le rapport lié").click()
+        report_body = report_download.value.path().read_text()
+        assert "data:image/" not in report_body
+        assert json.loads(report_body)["measured"]["sourceSha256"] == original_hash
+        page.get_by_role("button", name="Fermer et libérer l’image").click()
+        assert page.locator("#originalBrief").is_hidden()
+        assert page.locator("#originalPreview").get_attribute("src") is None
+        # Reattach the same asset without a second provider call.
+        with page.expect_file_chooser() as reattach:
+            page.get_by_role("button", name="Envoyer l’original au brief").click()
+        reattach.value.set_files(original)
+        page.locator("#originalBrief").wait_for(timeout=5000)
+        page.get_by_role("button", name="Fermer et libérer l’image").click()
 
         # 10. Verify Mobile Viewport (390x844) layout, no horizontal overflow, navigation works
         page.set_viewport_size({"width": 390, "height": 844})
