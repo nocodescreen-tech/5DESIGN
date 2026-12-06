@@ -1,4 +1,4 @@
-import {briefFromLabReport} from './modules/lab-report-brief.mjs';
+import {briefFromLabReport,labBriefSections} from './modules/lab-report-brief.mjs';
 import {cleanSourceLayout} from './modules/source-layout.mjs';
 import {makeOriginalDesignIR,originalFingerprint,originalTypes,maxOriginalBytes} from './modules/original-artwork.mjs';
 import {withReviewedReference} from './modules/reviewed-reference.mjs';
@@ -178,9 +178,53 @@ const downloadSource=btn('Télécharger l’original',()=>{
 const originalCopy=btn('Copier le brief original',()=>{if(originalDraft)copy(originalDraft.exports.brief)});
 const originalJSON=btn('Exporter le JSON DesignIR',()=>{if(originalDraft)download(originalDraft.exports.json,originalDraft.reportOnly?'5design-brief-analyse.json':'5design-original.design-ir.json','application/json')});
 originalActions.append(downloadSource,originalCopy,originalJSON,btn('Exporter le rapport lié',()=>{if(originalDraft)download(JSON.stringify(originalDraft.report,null,2),'5design-analyse-visuelle.json','application/json')}),btn('Fermer et libérer l’image',()=>clearOriginalBrief()));
-originalPanel.append(originalHeading,originalCaption,originalPreview,originalActions,originalText);
+const reportReviews=new Map();
+const reviewPanel=el('details',null,'source-review');reviewPanel.id='sourceBriefReview';reviewPanel.hidden=true;
+const reviewHint=el('p',null,'muted');reviewHint.setAttribute('role','status');
+const reviewZone=el('select');reviewZone.id='sourceReviewZone';
+const reviewSection=el('select');reviewSection.id='sourceReviewSection';
+const reviewText=el('textarea');reviewText.id='sourceReviewText';reviewText.rows=4;reviewText.maxLength=3000;
+const reviewOriginal=el('p',null,'muted');reviewOriginal.id='sourceReviewOriginal';
+function reviewLabel(name,input){const label=el('label',name);label.append(input);return label;}
+const reviewApply=btn('Appliquer cette correction',()=>changeReview(false),'primary');
+const reviewReset=btn('Rétablir cette rubrique',()=>changeReview(true),'secondary');
+const reviewActions=el('div',null,'actions');reviewActions.append(reviewApply,reviewReset);
+reviewPanel.append(el('summary','Relire et corriger le brief'),el('p','Corrige une rubrique à partir de ton affiche. Tes corrections restent dans ce navigateur ; exporte le brief pour les garder. Le rapport du Labo n’est jamais modifié.','muted'),reviewHint,reviewLabel('Zone de l’affiche',reviewZone),reviewLabel('Rubrique à corriger',reviewSection),reviewLabel('Texte du brief',reviewText),reviewOriginal,reviewActions);
+originalPanel.append(originalHeading,originalCaption,originalPreview,originalActions,reviewPanel,originalText);
+function reviewList(report){return reportReviews.get(report.id)??[];}
+function reviewFields(resetSection=false){
+ if(!originalDraft?.reportOnly)return;
+ const row=originalDraft.exports.data.zones.find(z=>z.id===reviewZone.value);
+ if(resetSection)select(reviewSection,Object.keys(row?.sections??{}).map(k=>[k,labBriefSections[k]]),reviewSection.value);
+ const k=reviewSection.value,original=originalDraft.report.regions.find(r=>r.zone===row?.id)?.sections?.[k];
+ const updated=row?.sections?.[k]??'';
+ reviewText.value=updated;
+ reviewOriginal.textContent=typeof original==='string'&&updated!==original?'Rapport original : '+original:'';
+ reviewApply.disabled=typeof original!=='string';reviewReset.disabled=!reviewOriginal.textContent;
+}
+reviewZone.onchange=()=>reviewFields(true);reviewSection.onchange=()=>reviewFields(false);
+function changeReview(reset){
+ if(!originalDraft?.reportOnly)return;
+ const report=originalDraft.report,zone=reviewZone.value,section=reviewSection.value;
+ const original=report.regions.find(r=>r.zone===zone)?.sections?.[section],value=reviewText.value.trim();
+ if(typeof original!=='string')return;
+ if(!reset&&!value){notify('La correction est vide. Utilise « Rétablir cette rubrique » pour annuler.');return;}
+ const next=reviewList(report).filter(x=>x.zone!==zone||x.section!==section);
+ if(!reset&&value!==original)next.push({zone,section,original,text:value});
+ reportReviews.set(report.id,next);
+ originalDraft.exports=briefFromLabReport(report,next);originalText.textContent=originalDraft.exports.brief;
+ reviewFields();refreshReviewHint();
+ notify(reset?'Rubrique d’origine rétablie.':'Correction appliquée au brief et au JSON.');
+}
+function refreshReviewHint(){
+ const {review,coverage}=originalDraft.exports.data;
+ const conflicts=review.hints.filter(x=>x.code==='overlap-to-review');
+ const names=conflicts.map(x=>originalDraft.exports.data.zones.find(z=>z.id===x.zone)?.label).filter(Boolean);
+ reviewHint.textContent=review.corrections.length+' rubrique(s) corrigée(s).'+(names.length?' Chevauchements à vérifier : '+names.join(', ')+'.':'')+(coverage.missingZones.length?' Zones non analysées : '+coverage.missingZones.join(', ')+'.':'');
+}
+
 $('designIRPanel').before(originalPanel);
-function clearOriginalBrief(){originalRun++;if(originalDraft?.url)URL.revokeObjectURL(originalDraft.url);originalDraft=null;originalPreview.removeAttribute('src');originalText.textContent='';originalCaption.textContent='';originalPanel.hidden=true;$('studio').classList.remove('source-brief-active');}
+function clearOriginalBrief(){originalRun++;if(originalDraft?.url)URL.revokeObjectURL(originalDraft.url);originalDraft=null;originalPreview.removeAttribute('src');originalText.textContent='';originalCaption.textContent='';originalPanel.hidden=true;reviewPanel.hidden=true;reviewPanel.open=false;$('studio').classList.remove('source-brief-active');}
 const originalInput=el('input');originalInput.type='file';originalInput.accept=originalTypes.join(',');originalInput.hidden=true;originalInput.id='originalReattach';originalInput.setAttribute('aria-label','Rattacher le fichier original');
 const originalButton=btn('Envoyer l’original au brief',()=>{
  if(!labReport?.regions.some(r=>Object.keys(r.sections??{}).length))return;
@@ -201,7 +245,7 @@ const sourceNotice=el('p');sourceNotice.setAttribute('role','status');sourceNoti
 function hasLabFindings(report){return Boolean(report?.regions.some(r=>Object.keys(r.sections??{}).length));}
 const reportButton=btn('Envoyer l’analyse au brief',()=>{
  try{
-  const report=labReport,compiled=briefFromLabReport(report);
+  const report=labReport,compiled=briefFromLabReport(report,reviewList(report));
   clearOriginalBrief();
   originalDraft={report,reportOnly:true,exports:compiled};
   originalHeading.textContent='Brief d’analyse · '+compiled.data.source.fileName;
@@ -210,6 +254,9 @@ const reportButton=btn('Envoyer l’analyse au brief',()=>{
   originalText.textContent=compiled.brief;
   originalCopy.textContent='Copier le brief d’analyse';originalJSON.textContent='Exporter le JSON du brief';
   originalPreview.hidden=true;downloadSource.hidden=true;
+  reviewPanel.hidden=false;
+  select(reviewZone,compiled.data.zones.filter(z=>Object.keys(z.sections).length).map(z=>[z.id,z.label]),'global');
+  reviewFields(true);refreshReviewHint();
   originalPanel.hidden=false;$('studio').classList.add('source-brief-active');show('studio');originalPanel.scrollIntoView({block:'start'});
  }catch(error){sourceNotice.textContent=error.message;notify(error.message);}
 },'primary');reportButton.id='labSendAnalysis';reportButton.disabled=true;
