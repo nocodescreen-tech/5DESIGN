@@ -1812,6 +1812,53 @@
       },
       "minItems": 0,
       "maxItems": 48
+    },
+    "sourceArtwork": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "mimeType": {
+          "enum": [
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+          ]
+        },
+        "byteLength": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 26214400
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "elementId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 96,
+          "pattern": "^[a-z][a-z0-9-]*$"
+        },
+        "match": {
+          "enum": [
+            "sha256",
+            "dimensions-only"
+          ]
+        }
+      },
+      "required": [
+        "fileName",
+        "mimeType",
+        "byteLength",
+        "sha256",
+        "elementId",
+        "match"
+      ]
     }
   },
   "required": [

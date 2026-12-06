@@ -17,7 +17,7 @@ export const dimensions=['composition','typography','palette','effects','depth',
 export const designIRSchema={
  $schema:'https://json-schema.org/draft/2020-12/schema',
  title:'5DESIGN DesignIR 1.0.0',
- ...obj({
+ ...optional({
  schemaVersion:one('1.0.0'),
  project:obj({name:str(0,300),command:id,language:{...str(2,20),pattern:'^[a-z]{2,3}([_-][a-zA-Z0-9]{2,8})*$'},support:id,quality:id,legacyMode:one('custom','random')}),
  intent:obj({kind:one('greeting','editorial','event','commercial'),emotion:list(str(1,100),12)}),
@@ -45,7 +45,7 @@ export const designIRSchema={
  qualityRules:obj({minTextContrast:number(1,21),maxHeadlineOcclusion:unit,checkSafeArea:{type:'boolean'},maxRepairs:integer(0,2),validationTarget:one('command')}),
  provenance:list(obj({path:str(1,200),source,detail:str(0,350)}),80,1),
  uncertainty:list(obj({path:str(1,200),level:one('low','medium','high'),reason:str(1,350)}),48)
- })
+ },{sourceArtwork:obj({fileName:str(1,240),mimeType:one('image/jpeg','image/png','image/webp'),byteLength:integer(1,26214400),sha256:{type:'string',pattern:'^[0-9a-f]{64}$'},elementId:id,match:one('sha256','dimensions-only')})})
 };
 export function schemaIssues(value,schema=designIRSchema,path='$'){
  const out=[];

@@ -22,6 +22,11 @@ const HEXES=s=>Array.isArray(s)?s:typeof s==='string'?s.split(/[,\s]+/).filter(B
 const DEFAULTRAT='9:16';
 const ISSUE=(code,severity,message,path)=>({code,severity,message,path});
 function gcd(a,b){return b?gcd(b,a%b):a}
+export function makeExactCanvas(width,height){
+ if(![width,height].every(n=>Number.isInteger(n)&&n>=1&&n<=32768))return null;
+ const g=gcd(width,height);
+ return {ratio:width/g+':'+height/g,width,height,unit:'px',safeArea:rect(0,0,1,1)};
+}
 export function normalizeCanvas(format) {
  if(format==='A4'||format==='A3')return {ratio:format,width:format==='A4'?2480:3508,height:format==='A4'?3508:4961,unit:'px',safeArea:rect(.06,.04,.88,.92)};
  if(typeof format!=='string'||!/^\d{1,4}:\d{1,4}$/.test(format))return null;
