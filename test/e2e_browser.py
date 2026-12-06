@@ -160,6 +160,7 @@ try:
         # A saved Lab report converts without reuploading the reference.
         page.locator("#labSavedReports .v10-layer-item").first.get_by_role("button", name="Ouvrir").click()
         assert page.locator("#labApplyDesignIR").is_enabled()
+        assert page.locator("#labApplyDesignIR").inner_text() == "Envoyer au brief"
         page.locator("#labApplyDesignIR").click()
         page.get_by_text("2 élément(s) DesignIR intégrés.", exact=False).wait_for(timeout=5000)
         assert "visual-subject-mask" not in page.locator("#output").inner_text()  # export is human-readable
@@ -167,6 +168,11 @@ try:
         assert page.locator("#output").inner_text().count("--format ") == 1
         assert "Bon week-end" in page.locator("#output").inner_text()
         assert page.locator("#labPreview").is_hidden()
+        assert page.input_value("#irExport") == "brief"
+        assert page.get_by_role("button", name="Retirer la référence du brief").is_visible()
+        page.locator("#projectName").evaluate("(e) => { e.value = 'Brief avec référence'; e.dispatchEvent(new Event('input', {bubbles:true})); }")
+        assert "reference" in page.locator("#output").inner_text()
+        assert "hair-edge" in page.locator("#output").inner_text()
 
         page.locator("#renderQualityPanel summary").click()
         page.set_input_files("#renderQualityImage", ROOT / "test" / "fixtures" / "design-ir-live.jpg")

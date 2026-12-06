@@ -63,3 +63,10 @@ Un objet de premier plan peut passer devant un titre uniquement si un masque loc
 Le test de régression `test/designer-occlusion.test.mjs` exige un « DESIGNER » exact, les trois lignes DE / SIG / NER, un stylet séparé, et son masque sur la deuxième ligne, tout en conservant le format carré.
 
 Si le fournisseur lit mal le titre ou inverse des objets, le Lab propose « Corriger les observations du Lab ». Un plan de référence JSON v1 relu est validé et appliqué au brouillon sans remplacer le rapport NVIDIA et sans renvoyer l’image. Le plan doit reconstituer les caractères exacts du titre ; les masques restent soumis au contrôle des intersections et de couverture. Les coordonnées sont annotées, pas des pixels extraits.
+
+
+### Du Labo au brief
+
+Dans **Studio · Copilote · Labo**, lancer une analyse en mode **Détaillé** ou ouvrir un rapport sauvegardé. **Envoyer au brief** reconstruit le brouillon V11, montre l’inspecteur et sélectionne **Brief professionnel** pour l’export. Le format, les textes et la palette explicite du projet ne sont pas remplacés. Les changements de champs dans le brouillon réappliquent la référence ; **Retirer la référence du brief** la désactive. Rien n’est enregistré automatiquement.
+
+Les marques, les fragments lus dans les recadrages et le contenu de la référence ne sont pas imprimés. Dans un rapport ancien, une observation explicitement identifiée comme `controller` / `manette` n’est plus traitée comme un stylet. Le modèle distingue aussi le premier plan `game-controller`, `hand` et un panneau `ledge`. Vérifier les observations ignorées dans l’inspecteur et, si nécessaire, utiliser **Corriger les observations du Lab**. Une composition et une géométrie estimées ne permettent pas une reproduction pixel par pixel : joindre l’image source autorisée au générateur pour une adaptation visuelle rapprochée.

@@ -9,5 +9,5 @@ export function withReviewedReference(report,json,exactHeadline){
  if(!structure?.elements.length||rejected.elements||rejected.occlusions)throw Error('Vérifie les rôles, positions, lignes et intersections du plan annoté.');
  const headings=structure.elements.filter(e=>e.role==='headline');
  if(headings.length>1||headings.some(e=>e.lines?.length&&!referenceLineBreaks(exactHeadline,e.lines)))throw Error('Les lignes du plan ne reconstituent pas le titre exact du projet.');
- return {id:report.id,measured:report.measured,regions:[{zone:'global',structure}],reviewed:true};
+ return {id:report.id,title:report.title,measured:report.measured,regions:[{zone:'global',structure}],reviewed:true};
 }
