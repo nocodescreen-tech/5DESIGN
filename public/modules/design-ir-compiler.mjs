@@ -1,3 +1,4 @@
+import {cleanSourceLayout,printSourceBrief} from './source-layout.mjs';
 import {textLayout} from './design-text-layout.mjs';
 import {schemaIssues} from './design-ir-schema.mjs';
 import {contrast,deriveDesignIR,normalizeCanvas,makeExactCanvas} from './design-ir.mjs';
@@ -16,6 +17,10 @@ export function inspectDesignIR(ir,{expectedContent}={}){
  function index(list,label){const m=new Map();for(const item of list){if(m.has(item.id))bad('duplicate-id','Identifiant dupliqué : '+item.id,label);m.set(item.id,item)}return m}
  const elements=index(ir.spatialElements,'/spatialElements'), texts=index(ir.typography,'/typography'), layers=index(ir.layerGraph,'/layerGraph'), masks=index(ir.masks,'/masks'), effects=index(ir.opticalEffects,'/opticalEffects'), contents=index(ir.content,'/content');
  const exact=ir.sourceArtwork;
+ if(ir.sourceReconstruction){
+  const original=ir.sourceReconstruction,checked=cleanSourceLayout(original);
+  if(!exact||!checked||checked.blocks.length!==original.blocks.length||checked.relations.length!==original.relations.length||checked.blocks.some((b,i)=>b.text!==original.blocks[i].text))bad('source-reconstruction','Le relevé doit être lié à l’image originale et contenir uniquement des blocs valides.','/sourceReconstruction');
+ }
  const frame=exact?makeExactCanvas(ir.canvas.width,ir.canvas.height):normalizeCanvas(ir.canvas.ratio), full={x:0,y:0,width:1,height:1};
  if(exact){
   const e=elements.get(exact.elementId), layer=[...layers.values()][0];
@@ -125,6 +130,7 @@ export function compileDesignIR(ir,options={}){
  const issues=inspectDesignIR(ir,options), valid=!issues.some(i=>i.severity==='error');
  if(!valid)return {valid,issues,outputs:null};
  if(ir.sourceArtwork){
+  if(ir.sourceReconstruction){const brief=printSourceBrief(ir);return {valid,issues,outputs:{brief,command:brief,json:JSON.stringify(ir,null,2)}};}
   const {width,height,ratio}=ir.canvas,{fileName,sha256}=ir.sourceArtwork;
   const brief=['BRIEF · REPRODUCTION À L’IDENTIQUE','Source jointe : '+fileName.replace(/[\r\n]/g,' '),'Canevas natif : '+width+' × '+height+' px ('+ratio+').','Placer l’image originale sur un seul calque, à x=0, y=0 et à 100 %. Exporter le fichier source sans le régénérer ni le recomprimer.','Garder tous les pixels, textes, logos, informations et superpositions visibles. Aucun recadrage, ajout, traduction, effet ou retouche. Le rapport d’analyse guide la lecture ; il ne remplace pas le fichier.','SHA-256 : '+sha256].join('\n');
   return {valid,issues,outputs:{brief,json:JSON.stringify(ir,null,2)}};

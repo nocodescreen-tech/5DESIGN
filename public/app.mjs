@@ -1,3 +1,5 @@
+import {briefFromLabReport} from './modules/lab-report-brief.mjs';
+import {cleanSourceLayout} from './modules/source-layout.mjs';
 import {makeOriginalDesignIR,originalFingerprint,originalTypes,maxOriginalBytes} from './modules/original-artwork.mjs';
 import {withReviewedReference} from './modules/reviewed-reference.mjs';
 import {prepareRenderReview} from './modules/render-quality.mjs';
@@ -161,21 +163,24 @@ async function autofillFromMessage(sourceText){
 $('chatAutofill').onclick=()=>{const txt=$('chatInput').value.trim()||chatHistory.slice(-2).map(m=>m.content).join('\n');autofillFromMessage(txt)};
 $('chatAutofillUndo').onclick=()=>{if(!previousStudioSnapshot)return;load(previousStudioSnapshot,currentId);previousStudioSnapshot=null;$('chatAutofillUndo').hidden=true;notify('Champs précédents restaurés.')};
 $('chatSend').onclick=()=>sendChat($('chatInput').value);$('chatInput').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChat($('chatInput').value)}};document.querySelectorAll('[data-chat-prompt]').forEach(b=>b.onclick=()=>sendChat(b.dataset.chatPrompt));
-let labFile=null,labURL=null,labReport=null,labEpoch=0,savedReports=[],labFileReportId=null,originalDraft=null,originalRun=0;
+let labFile=null,labURL=null,labReport=null,labEpoch=0,savedReports=[],labFileReportId=null,originalDraft=null,originalRun=0,reconstructing=false;
 const originalPanel=el('section',null,'card original-brief');
 originalPanel.id='originalBrief';originalPanel.hidden=true;
 originalPanel.setAttribute('aria-label','Brief original à l’identique');
+const originalHeading=el('h2','Brief original à l’identique');
 const originalCaption=el('p');originalCaption.id='originalCaption';
 const originalPreview=el('img');originalPreview.id='originalPreview';originalPreview.alt='Flyer original sans recadrage';
 const originalText=el('pre');originalText.id='originalBriefText';
 const originalActions=el('div',null,'actions');
 const downloadSource=btn('Télécharger l’original',()=>{
- if(!originalDraft)return;const a=el('a');a.href=originalDraft.url;a.download=originalDraft.file.name;a.click();
+ if(!originalDraft?.file)return;const a=el('a');a.href=originalDraft.url;a.download=originalDraft.file.name;a.click();
 },'primary');downloadSource.id='originalDownload';
-originalActions.append(downloadSource,btn('Copier le brief original',()=>{if(originalDraft)copy(originalDraft.exports.brief)}),btn('Exporter le JSON DesignIR',()=>{if(originalDraft)download(originalDraft.exports.json,'5design-original.design-ir.json','application/json')}),btn('Exporter le rapport lié',()=>{if(originalDraft)download(JSON.stringify(originalDraft.report,null,2),'5design-analyse-visuelle.json','application/json')}),btn('Fermer et libérer l’image',()=>clearOriginalBrief()));
-originalPanel.append(el('h2','Brief original à l’identique'),originalCaption,originalPreview,originalActions,originalText);
+const originalCopy=btn('Copier le brief original',()=>{if(originalDraft)copy(originalDraft.exports.brief)});
+const originalJSON=btn('Exporter le JSON DesignIR',()=>{if(originalDraft)download(originalDraft.exports.json,originalDraft.reportOnly?'5design-brief-analyse.json':'5design-original.design-ir.json','application/json')});
+originalActions.append(downloadSource,originalCopy,originalJSON,btn('Exporter le rapport lié',()=>{if(originalDraft)download(JSON.stringify(originalDraft.report,null,2),'5design-analyse-visuelle.json','application/json')}),btn('Fermer et libérer l’image',()=>clearOriginalBrief()));
+originalPanel.append(originalHeading,originalCaption,originalPreview,originalActions,originalText);
 $('designIRPanel').before(originalPanel);
-function clearOriginalBrief(){originalRun++;if(originalDraft)URL.revokeObjectURL(originalDraft.url);originalDraft=null;originalPreview.removeAttribute('src');originalText.textContent='';originalCaption.textContent='';originalPanel.hidden=true;}
+function clearOriginalBrief(){originalRun++;if(originalDraft?.url)URL.revokeObjectURL(originalDraft.url);originalDraft=null;originalPreview.removeAttribute('src');originalText.textContent='';originalCaption.textContent='';originalPanel.hidden=true;$('studio').classList.remove('source-brief-active');}
 const originalInput=el('input');originalInput.type='file';originalInput.accept=originalTypes.join(',');originalInput.hidden=true;originalInput.id='originalReattach';originalInput.setAttribute('aria-label','Rattacher le fichier original');
 const originalButton=btn('Envoyer l’original au brief',()=>{
  if(!labReport?.regions.some(r=>Object.keys(r.sections??{}).length))return;
@@ -185,10 +190,36 @@ originalInput.onchange=()=>{const file=originalInput.files[0];originalInput.valu
 const holdOriginal=el('input');holdOriginal.type='checkbox';holdOriginal.id='labHoldOriginal';
 holdOriginal.onchange=()=>{if(!holdOriginal.checked&&labFileReportId&&labReport?.coverage?.isExhaustive)releaseTempSource(true);};
 const holdLabel=el('label');holdLabel.append(holdOriginal,document.createTextNode(' Garder l’original le temps de l’envoyer au brief'));
-$('labApply').before(originalButton,originalInput);
+const sourceInput=el('input');sourceInput.type='file';sourceInput.accept=originalTypes.join(',');sourceInput.hidden=true;sourceInput.id='sourceReattach';sourceInput.setAttribute('aria-label','Choisir l’image à reconstruire');
+const sourceButton=btn('Vérifier sur l’image originale',()=>{
+ const report=labReport;
+ if(!hasLabFindings(report)||reconstructing)return;
+ if(labFile&&labFileReportId===report.id)transferOriginal(labFile,report,true);else sourceInput.click();
+},'secondary');sourceButton.id='labSendSource';sourceButton.disabled=true;
+sourceInput.onchange=()=>{const file=sourceInput.files[0];sourceInput.value='';if(file&&hasLabFindings(labReport))transferOriginal(file,labReport,true)};
+const sourceNotice=el('p');sourceNotice.setAttribute('role','status');sourceNotice.id='labSourceNotice';
+function hasLabFindings(report){return Boolean(report?.regions.some(r=>Object.keys(r.sections??{}).length));}
+const reportButton=btn('Envoyer l’analyse au brief',()=>{
+ try{
+  const report=labReport,compiled=briefFromLabReport(report);
+  clearOriginalBrief();
+  originalDraft={report,reportOnly:true,exports:compiled};
+  originalHeading.textContent='Brief d’analyse · '+compiled.data.source.fileName;
+  originalPanel.setAttribute('aria-label','Brief d’analyse du rapport');
+  originalCaption.textContent=compiled.data.canvas.width+' × '+compiled.data.canvas.height+' px · '+compiled.data.zones.length+' zone(s) du rapport · aucun modèle de flyer ajouté.';
+  originalText.textContent=compiled.brief;
+  originalCopy.textContent='Copier le brief d’analyse';originalJSON.textContent='Exporter le JSON du brief';
+  originalPreview.hidden=true;downloadSource.hidden=true;
+  originalPanel.hidden=false;$('studio').classList.add('source-brief-active');show('studio');originalPanel.scrollIntoView({block:'start'});
+ }catch(error){sourceNotice.textContent=error.message;notify(error.message);}
+},'primary');reportButton.id='labSendAnalysis';reportButton.disabled=true;
+$('labApply').before(reportButton,sourceButton,sourceInput,originalButton,originalInput);
+$('labStatus').after(sourceNotice);
 $('labStatus').before(holdLabel,el('p','Identique : conserve l’image et toutes ses infos sans retouche ni recadrage. Pour un rapport déjà sauvegardé, sélectionne de nouveau le fichier original.','muted'));
-async function transferOriginal(file,report){
- const op=++originalRun;originalButton.disabled=true;
+async function transferOriginal(file,report,fromSource=false){
+ if(reconstructing)return;
+ if(fromSource)clearOriginalBrief();
+ const op=++originalRun;reconstructing=true;sourceButton.disabled=true;originalButton.disabled=true;sourceNotice.textContent='';
  let bitmap;
  try{
   if(!originalTypes.includes(file.type)||file.size<1||file.size>maxOriginalBytes)throw Error('Choisis un JPEG, PNG ou WebP de 25 Mo maximum.');
@@ -196,20 +227,41 @@ async function transferOriginal(file,report){
   const base=buildDesignIR(catalog,state());
   const source={fileName:file.name,mimeType:file.type,byteLength:file.size,width:bitmap.width,height:bitmap.height,sha256:await originalFingerprint(file)};
   if(op!==originalRun||labReport!==report)return;
-  const ir=makeOriginalDesignIR(base,report,source), result=compileDesignIR(ir);
+  const actualReport=fromSource?{...report,measured:{...report.measured,paletteSample:paletteFromBitmap(bitmap)}}:report;
+  const ir=makeOriginalDesignIR(base,actualReport,source);
+  if(fromSource){
+   sourceNotice.textContent='Lecture de cette image seule : composition et textes…';
+   const cached=report.nativeReconstruction?.sha256===source.sha256?cleanSourceLayout(report.nativeReconstruction.layout):null;
+   const x=cached?{layout:cached}:await aiRequest('source-artwork',{image:zoneImage(bitmap,{x:0,y:0,w:bitmap.width,h:bitmap.height}).image});
+   if(op!==originalRun||labReport!==report)return;
+   const verified=cleanSourceLayout(x.layout);
+   if(!verified)throw Error('Aucun relevé fiable : aucun brief générique n’a été créé.');
+   ir.sourceReconstruction=verified;
+   actualReport.nativeReconstruction={sha256:source.sha256,layout:verified};
+  }
+  const result=compileDesignIR(ir);
   if(!result.valid)throw Error('Le cadre original n’a pas pu être validé.');
   clearOriginalBrief();
   const url=URL.createObjectURL(file);
-  originalDraft={file,url,report,exports:result.outputs};
+  originalDraft={file,url,report:actualReport,exports:result.outputs};
+  originalHeading.textContent=fromSource?'Brief de reconstruction · image source':'Brief original à l’identique';
+  originalPanel.setAttribute('aria-label',originalHeading.textContent);
+  originalCopy.textContent=fromSource?'Copier le brief de reconstruction':'Copier le brief original';
+  originalJSON.textContent='Exporter le JSON DesignIR';originalPreview.hidden=false;downloadSource.hidden=false;
   originalPreview.src=url;originalPreview.width=ir.canvas.width;originalPreview.height=ir.canvas.height;
   originalCaption.textContent=ir.canvas.width+' × '+ir.canvas.height+' px · cadrage natif intégral · '+(ir.sourceArtwork.match==='sha256'?'fichier vérifié par empreinte.':'rapport ancien : dimensions vérifiées. Compare l’aperçu à ton fichier.');
-  originalText.textContent=result.outputs.brief;originalPanel.hidden=false;
-  releaseTempSource(true);holdOriginal.checked=false;show('studio');originalPanel.scrollIntoView({block:'start'});notify('Original envoyé au brief, sans recadrage ni modification.');
- }catch(e){if(op===originalRun)notify(e.message||'Impossible de transférer ce fichier.');}
- finally{bitmap?.close();originalButton.disabled=!labReport?.regions.some(r=>Object.keys(r.sections??{}).length);}
+  originalText.textContent=result.outputs.brief;originalPanel.hidden=false;if(fromSource)$('studio').classList.add('source-brief-active');
+  releaseTempSource(true);holdOriginal.checked=false;show('studio');originalPanel.scrollIntoView({block:'start'});
+  sourceNotice.textContent=fromSource?'Brief construit à partir de cette image seule. Vérifie les lectures sur l’aperçu.':'';
+  notify(fromSource?'Brief de reconstruction prêt.':'Original envoyé au brief, sans recadrage ni modification.');
+ }catch(e){if(op===originalRun){
+  const message=e.message==='NVIDIA_SOURCE_INCOMPLETE'?'Lecture trop incomplète : aucun brief générique n’a été créé.':e.message||'Impossible de transférer ce fichier.';
+  sourceNotice.textContent=message;notify(message);
+ }}
+ finally{bitmap?.close();reconstructing=false;sourceButton.disabled=!hasLabFindings(labReport);originalButton.disabled=!hasLabFindings(labReport);}
 }
-const labIRButton=btn('Envoyer au brief',()=>applyLabDesignIR(),'primary');labIRButton.id='labApplyDesignIR';labIRButton.disabled=true;$('labApply').before(labIRButton);
-const labTransferHelp=el('p','L’autre bouton (Envoyer au brief) adapte la composition détectée, sans copier le texte ni le logo. Ton format et ta palette explicite sont conservés. Ce n’est pas une copie au pixel près.','muted');
+const labIRButton=btn('Adapter au projet',()=>applyLabDesignIR(),'secondary');labIRButton.id='labApplyDesignIR';labIRButton.disabled=true;$('labApply').before(labIRButton);
+const labTransferHelp=el('p','Envoyer l’analyse au brief = reprendre ce rapport en texte et JSON, sans modèle ni nouvel appel IA. Vérifier sur l’image originale = relire ses textes et ses placements. Adapter au projet = utiliser la référence comme inspiration.','muted');
 labIRButton.parentElement.before(labTransferHelp);
 const transferStatus=el('p',null,'muted');transferStatus.setAttribute('role','status');
 const undoLabTransfer=btn('Retirer la référence du brief',()=>{referenceApplication=null;update();notify('Référence retirée du brief.');},'secondary');
@@ -238,14 +290,14 @@ const reviewedButton=btn('Appliquer le plan vérifié',()=>{
 reviewedPanel.append(el('summary','Corriger les observations du Lab'),el('p','Utilise un plan relu : structure v1, éléments et masques normalisés. Le titre doit rester identique. Le rapport NVIDIA n’est pas modifié.','muted'),reviewedLabel,reviewedButton,reviewedStatus);labIRButton.after(reviewedPanel);
 
 const labNames={inventory:'Inventaire et textes',geometry:'Géométrie et composition',typography:'Typographie',palette:'Palette',lighting:'Lumière et ombres',photography:'Photographie',effects:'Effets visuels',materials:'Matières',emotion:'Émotion',layers:'Calques probables',reconstruction:'Reconstruction Photoshop',uncertainty:'Incertitudes'};
-function releaseTempSource(keepReport=true){if(labURL)URL.revokeObjectURL(labURL);labURL=null;labFile=null;labFileReportId=null;$('labImage').value='';$('labPreview').removeAttribute('src');$('labPreview').hidden=true;if(!keepReport){labEpoch++;labReport=null;$('labResults').replaceChildren();$('labExport').disabled=true;$('labApply').disabled=true;labIRButton.disabled=true;originalButton.disabled=true;reviewedPanel.hidden=true;reviewedText.value='';reviewedStatus.textContent='';$('labResume').hidden=true;$('labStatus').textContent='Aucune image temporaire';}else{$('labStatus').textContent='Image temporaire supprimée · rapport conservé';}}
+function releaseTempSource(keepReport=true){if(labURL)URL.revokeObjectURL(labURL);labURL=null;labFile=null;labFileReportId=null;$('labImage').value='';$('labPreview').removeAttribute('src');$('labPreview').hidden=true;if(!keepReport){labEpoch++;labReport=null;$('labResults').replaceChildren();$('labExport').disabled=true;$('labApply').disabled=true;labIRButton.disabled=true;originalButton.disabled=true;sourceButton.disabled=true;reportButton.disabled=true;reviewedPanel.hidden=true;reviewedText.value='';reviewedStatus.textContent='';$('labResume').hidden=true;$('labStatus').textContent='Aucune image temporaire';}else{$('labStatus').textContent='Image temporaire supprimée · rapport conservé';}}
 $('labClear').onclick=()=>{clearOriginalBrief();holdOriginal.checked=false;labEpoch++;$('labResume').hidden=true;releaseTempSource(true)};
-$('labImage').onchange=()=>{const file=$('labImage').files[0];if(!file)return;if(file.size>25*1024*1024){notify('Maximum 25 Mo');return}if(labURL)URL.revokeObjectURL(labURL);labEpoch++;labFileReportId=null;labFile=file;labURL=URL.createObjectURL(file);labReport=null;$('labPreview').src=labURL;$('labPreview').hidden=false;$('labResults').replaceChildren();$('labStatus').textContent=file.name+' · temporaire';$('labExport').disabled=true;$('labApply').disabled=true;labIRButton.disabled=true;originalButton.disabled=true;reviewedPanel.hidden=true;reviewedText.value='';reviewedStatus.textContent='';$('labResume').hidden=true};
+$('labImage').onchange=()=>{const file=$('labImage').files[0];if(!file)return;if(file.size>25*1024*1024){notify('Maximum 25 Mo');return}clearOriginalBrief();sourceNotice.textContent='';if(labURL)URL.revokeObjectURL(labURL);labEpoch++;labFileReportId=null;labFile=file;labURL=URL.createObjectURL(file);labReport=null;$('labPreview').src=labURL;$('labPreview').hidden=false;$('labResults').replaceChildren();$('labStatus').textContent=file.name+' · temporaire';$('labExport').disabled=true;$('labApply').disabled=true;labIRButton.disabled=true;originalButton.disabled=true;sourceButton.disabled=true;reportButton.disabled=true;reviewedPanel.hidden=true;reviewedText.value='';reviewedStatus.textContent='';$('labResume').hidden=true};
 function paletteFromBitmap(im){const c=el('canvas');c.width=80;c.height=80;const ctx=c.getContext('2d',{willReadFrequently:true});ctx.drawImage(im,0,0,80,80);const d=ctx.getImageData(0,0,80,80).data,bins=new Map();for(let i=0;i<d.length;i+=4){if(d[i+3]<128)continue;const k=[d[i]>>4,d[i+1]>>4,d[i+2]>>4].join(','),b=bins.get(k)||[0,0,0,0];b[0]++;b[1]+=d[i];b[2]+=d[i+1];b[3]+=d[i+2];bins.set(k,b)}return [...bins.values()].sort((a,b)=>b[0]-a[0]).slice(0,10).map(b=>({hex:'#'+b.slice(1).map(x=>Math.round(x/b[0]).toString(16).padStart(2,'0')).join('').toUpperCase(),sampleShare:Math.round(b[0]/6400*1000)/10}))}
 function zoneImage(im,region){const {x,y,w,h}=region;const c=el('canvas'),scale=Math.min(1,900/Math.max(w,h));c.width=Math.max(1,Math.round(w*scale));c.height=Math.max(1,Math.round(h*scale));c.getContext('2d').drawImage(im,x,y,w,h,0,0,c.width,c.height);let data;for(let q=.85;q>=.25;q-=.1){data=c.toDataURL('image/jpeg',q);if(data.length<=95000)break}if(data.length>95000){const small=el('canvas');small.width=Math.max(1,Math.round(c.width*.65));small.height=Math.max(1,Math.round(c.height*.65));small.getContext('2d').drawImage(c,0,0,small.width,small.height);data=small.toDataURL('image/jpeg',.35)}if(data.length>95000)throw Error('Zone trop détaillée');return {image:data,bounds:{x,y,width:w,height:h}}}
-function renderLabReport(report){$('labResults').replaceChildren();const m=report.measured;$('labResults').append(el('h3',m.width+' × '+m.height+' px · '+(report.coverage?.coveragePercent??100)+'% couverture'),swatches(m.paletteSample.map(x=>x.hex)));if(report.coverage?.disclaimer)$('labResults').append(el('p',report.coverage.disclaimer,'muted'));for(const r of report.regions){const details=el('details');const present=Object.keys(r.sections).length;details.append(el('summary',r.zone+' · '+present+'/'+(present+(r.missingSections?.length||0))+' rubriques'));if(r.missingSections?.length)details.append(el('p','À reprendre : '+r.missingSections.map(k=>labNames[k]||k).join(', '),'warning'));for(const [k,v] of Object.entries(r.sections)){details.append(el('h4',labNames[k]||k),el('p',v))}details.open=r.zone==='global';$('labResults').append(details)}for(const err of report.errors||[]){$('labResults').append(el('p',err.zone+' : '+err.error,'warning'))}$('labExport').disabled=false;$('labApply').disabled=!report.regions.some(r=>Object.keys(r.sections).length);const count=collectVisualObservations(report).elements.length;labIRButton.disabled=!count;originalButton.disabled=!report.regions.some(r=>Object.keys(r.sections??{}).length);reviewedPanel.hidden=false;if(count)$('labResults').append(el('p',count+' éléments structurés estimés · import possible sans reprendre les textes de la référence.','muted'))}
+function renderLabReport(report){$('labResults').replaceChildren();const m=report.measured;$('labResults').append(el('h3',m.width+' × '+m.height+' px · '+(report.coverage?.coveragePercent??100)+'% couverture'),swatches(m.paletteSample.map(x=>x.hex)));if(report.coverage?.disclaimer)$('labResults').append(el('p',report.coverage.disclaimer,'muted'));for(const r of report.regions){const details=el('details');const present=Object.keys(r.sections).length;details.append(el('summary',r.zone+' · '+present+'/'+(present+(r.missingSections?.length||0))+' rubriques'));if(r.missingSections?.length)details.append(el('p','À reprendre : '+r.missingSections.map(k=>labNames[k]||k).join(', '),'warning'));for(const [k,v] of Object.entries(r.sections)){details.append(el('h4',labNames[k]||k),el('p',v))}details.open=r.zone==='global';$('labResults').append(details)}for(const err of report.errors||[]){$('labResults').append(el('p',err.zone+' : '+err.error,'warning'))}$('labExport').disabled=false;$('labApply').disabled=!report.regions.some(r=>Object.keys(r.sections).length);const count=collectVisualObservations(report).elements.length;labIRButton.disabled=!count;originalButton.disabled=reconstructing||!hasLabFindings(report);sourceButton.disabled=reconstructing||!hasLabFindings(report);reportButton.disabled=!hasLabFindings(report);reviewedPanel.hidden=false;if(count)$('labResults').append(el('p',count+' éléments structurés estimés · import possible sans reprendre les textes de la référence.','muted'))}
 async function persistLabReport(report){const r=await apiFetch('/api/v10/visual_reports/'+encodeURIComponent(report.id),{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(report)});if(!r.ok)throw Error('Sauvegarde du rapport impossible');const saved=await r.json();savedReports=[saved,...savedReports.filter(x=>x.id!==saved.id)];renderSavedReports();return saved}
-function renderSavedReports(){const box=$('labSavedReports');if(!box)return;if(!savedReports.length){box.replaceChildren();return}box.replaceChildren(el('h4','Rapports sauvegardés ('+savedReports.length+')'),...savedReports.slice(0,15).map(rep=>{const row=el('div',null,'v10-layer-item'),acts=el('div',null,'actions');acts.append(btn('Ouvrir',()=>{if(labFileReportId!==rep.id){labEpoch++;releaseTempSource(true);}labReport=rep;renderLabReport(rep);$('labStatus').textContent='Rapport chargé depuis Supabase (sans image source)'}),btn('Renommer',async()=>{const next=prompt('Nouveau titre du rapport :',rep.title||'Analyse visuelle');if(!next?.trim())return;const updated={...rep,title:next.trim()};await persistLabReport(updated)}),btn('Supprimer',async()=>{if(!confirm('Supprimer ce rapport ?'))return;const r=await apiFetch('/api/v10/visual_reports/'+encodeURIComponent(rep.id),{method:'DELETE'});if(r.ok){savedReports=savedReports.filter(x=>x.id!==rep.id);renderSavedReports();notify('Rapport supprimé.')}}));row.append(el('strong',(rep.title||'Analyse visuelle')+' · '+rep.measured?.width+'×'+rep.measured?.height+' px'),acts);return row}))}
+function renderSavedReports(){const box=$('labSavedReports');if(!box)return;if(!savedReports.length){box.replaceChildren();return}box.replaceChildren(el('h4','Rapports sauvegardés ('+savedReports.length+')'),...savedReports.slice(0,15).map(rep=>{const row=el('div',null,'v10-layer-item'),acts=el('div',null,'actions');acts.append(btn('Ouvrir',()=>{clearOriginalBrief();sourceNotice.textContent='';if(labFileReportId!==rep.id){labEpoch++;releaseTempSource(true);}labReport=rep;renderLabReport(rep);$('labStatus').textContent='Rapport chargé depuis Supabase (sans image source)'}),btn('Renommer',async()=>{const next=prompt('Nouveau titre du rapport :',rep.title||'Analyse visuelle');if(!next?.trim())return;const updated={...rep,title:next.trim()};await persistLabReport(updated)}),btn('Supprimer',async()=>{if(!confirm('Supprimer ce rapport ?'))return;const r=await apiFetch('/api/v10/visual_reports/'+encodeURIComponent(rep.id),{method:'DELETE'});if(r.ok){savedReports=savedReports.filter(x=>x.id!==rep.id);renderSavedReports();notify('Rapport supprimé.')}}));row.append(el('strong',(rep.title||'Analyse visuelle')+' · '+rep.measured?.width+'×'+rep.measured?.height+' px'),acts);return row}))}
 async function runLabAnalysis(resumeOnly=false){
  if(!labFile)return notify('Choisis une image.');
  const epoch=++labEpoch,b=$('labAnalyze');b.disabled=true;$('labResume').hidden=true;
