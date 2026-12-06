@@ -139,3 +139,8 @@ aside nav button { padding: 9px 11px; font-size: 12px; }
 .original-brief img[hidden],.original-brief button[hidden]{display:none}
 
 .source-brief-active :is(#output,#copy,#download,#save,#irDownload,#designIRPanel,#renderQualityPanel){display:none}
+
+.source-review{margin:1rem 0}
+.source-review[hidden]{display:none}
+.source-review label{display:block;margin:.5rem 0}
+.source-review textarea,.source-review select{max-width:100%}

@@ -265,6 +265,21 @@ try:
             structured = json.loads(report_brief.value.path().read_text())
             assert structured["source"]["reportId"] == f"source_test_{i}"
             assert structured["zones"][0]["sections"]["inventory"] == required
+            if i == 0:
+                page.get_by_text("Relire et corriger le brief", exact=True).click()
+                page.get_by_label("Texte du brief", exact=True).fill("Manette réellement visible sur le flyer.")
+                page.get_by_role("button", name="Appliquer cette correction", exact=True).click()
+                assert "Manette réellement visible sur le flyer." in page.locator("#originalBriefText").inner_text()
+                with page.expect_download() as reviewed_export:
+                    page.get_by_role("button", name="Exporter le JSON du brief", exact=True).click()
+                reviewed = json.loads(reviewed_export.value.path().read_text())
+                assert reviewed["zones"][0]["sections"]["inventory"] == "Manette réellement visible sur le flyer."
+                assert reviewed["review"]["corrections"][0]["source"] == "user-reviewed"
+                with page.expect_download() as unchanged_report:
+                    page.get_by_role("button", name="Exporter le rapport lié", exact=True).click()
+                assert json.loads(unchanged_report.value.path().read_text())["regions"][0]["sections"]["inventory"] == required
+                page.get_by_role("button", name="Rétablir cette rubrique", exact=True).click()
+                assert "Manette réellement visible" not in page.locator("#originalBriefText").inner_text()
             page.get_by_role("button", name="Fermer et libérer l’image").click()
             with page.expect_file_chooser() as attach:
                 page.get_by_role("button", name="Vérifier sur l’image originale", exact=True).click()

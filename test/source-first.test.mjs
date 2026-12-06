@@ -62,3 +62,21 @@ test('saved report exports all sections per zone untouched, without needing imag
  assert.match(result.brief,/736 × 919/);assert.match(result.brief,/minibus à droite/);
  assert.doesNotMatch(result.brief,/Bon week-end|Manette|9:16|film-grain/);
 });
+
+test('brief corrections are local, preserve the report and reject edits based on a stale reading',()=>{
+ const report={id:'same',title:'Flyer.jpg',measured:{width:736,height:919},regions:[
+  {zone:'global',sections:{inventory:'Adresse partiellement lisible.',geometry:'Chevauchements : 0 %'}},
+  {zone:'top-left',sections:{inventory:'Logo visible.',geometry:'Chevauchement du texte avec le sujet.'}}
+ ]};
+ const edited=briefFromLabReport(report,[
+  {zone:'global',section:'inventory',original:'Adresse partiellement lisible.',text:'Pointe-Noire, adresse à confirmer.'},
+  {zone:'top-left',section:'inventory',original:'Ancienne lecture.',text:'Ne doit pas être appliqué'}
+ ]);
+ assert.equal(edited.data.zones[0].sections.inventory,'Pointe-Noire, adresse à confirmer.');
+ assert.equal(edited.data.zones[1].sections.inventory,'Logo visible.');
+ assert.equal(edited.data.review.corrections.length,1);
+ assert.ok(edited.data.review.hints.some(h=>h.code==='overlap-to-review'&&h.zone==='top-left'));
+ assert.equal(report.regions[0].sections.inventory,'Adresse partiellement lisible.');
+ assert.match(edited.brief,/Inventaire et textes \(corrigé\)/);
+ assert.doesNotMatch(edited.brief,/Ancienne lecture|Ne doit pas être appliqué/);
+});
