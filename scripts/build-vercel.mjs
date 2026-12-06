@@ -5,3 +5,5 @@ await mkdir('dist',{recursive:true});
 await writeFile('dist/404.html','<!doctype html><html lang="fr"><meta charset="utf-8"><title>5DESIGN — Page introuvable</title><p>Page introuvable. <a href="/">Retour au studio</a></p></html>');
 
 await import('./design-ir-live-smoke.mjs');
+
+await import('./flyer-evidence-live-smoke.mjs');

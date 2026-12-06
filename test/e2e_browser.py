@@ -65,13 +65,35 @@ try:
         page.click("#v10ReverseGenerate")
         page.wait_for_selector("#v10ReverseSvg svg", timeout=5000)
         assert page.locator("#v10ReverseLayers .v10-layer-item").count() >= 5
+        first_layer = page.locator("#v10ReverseLayers .v10-layer-item").first
+        first_layer.get_by_text("Éditer le calque en direct", exact=True).click()
+        first_layer.get_by_label("Nom du calque").fill("Fond ajusté E2E")
+        assert "Fond ajusté E2E" in page.locator("#v10ReverseSvg").inner_text()
+        first_layer.get_by_role("button", name="Valider dans le plan").click()
+        with page.expect_download() as edited_plan:
+            page.click("#v10ReverseExportJson")
+        assert json.loads(edited_plan.value.path().read_text())["layers"][0]["name"] == "Fond ajusté E2E"
+
 
         # 4. Verify Visual DNA extraction & mixing
         page.click('button[data-page="dna"]')
         page.click("#v10DnaExtract")
+        page.wait_for_selector("#v10DnaList .v10-card")
         page.click("#v10DnaExtract")
+        page.locator("#v10DnaList .v10-card").nth(1).wait_for()
         page.click("#v10DnaMix")
         assert "Composition inspirée" in page.locator("#v10DnaMixResult").inner_text()
+        dna = page.locator("#v10DnaList .v10-card").first
+        dna.get_by_text("Modifier l’ADN en direct", exact=True).click()
+        dna.get_by_label("Identité visuelle").fill("ADN E2E")
+        dna.get_by_label("Palette HEX").fill("#112233, #445566")
+        assert "ADN E2E" in dna.locator("h3").inner_text()
+        assert dna.locator(".dna-swatches span").count() == 2
+        dna.get_by_role("button", name="Enregistrer les modifications").click()
+        dna.get_by_text("Modifications enregistrées.", exact=True).wait_for()
+        saved_dnas = page.request.get(f"{url}/api/v10/visual_dna").json()
+        assert any(d["styleIdentity"]=="ADN E2E" and d["colorSignature"]["palette"]==["#112233","#445566"] for d in saved_dnas)
+
 
         # 5. Verify Knowledge Base search + CRUD
         page.click('button[data-page="knowledge"]')
@@ -202,7 +224,14 @@ try:
         page.click("#save")
         page.get_by_text("Projet enregistré.", exact=True).wait_for(timeout=5000)
         page.click('button[data-page="projects"]')
-        page.locator("#projectList").get_by_role("button", name="Ouvrir").first.click()
+        project = page.locator("#projectList .project").first
+        project.get_by_text("Renommer le projet en direct").click()
+        project.get_by_label("Nom du projet").fill("Projet renommé en direct")
+        assert project.locator("h3").inner_text() == "Projet renommé en direct"
+        project.get_by_role("button", name="Enregistrer les modifications").click()
+        project.get_by_text("Modifications enregistrées.", exact=True).wait_for()
+        project.get_by_role("button", name="Ouvrir", exact=True).click()
+        assert page.input_value("#projectName") == "Projet renommé en direct"
         assert page.locator("#output").inner_text() == command_before_save
         page.select_option("#commandEngine", "legacy")
         assert "BRIEF CRÉATIF · 5DESIGN V5.1" in page.locator("#output").inner_text()
@@ -264,6 +293,24 @@ try:
         assert page.locator("#originalPreview").evaluate("(img) => img.decode().then(() => [img.naturalWidth,img.naturalHeight])") == native
         assert f"{native[0]} × {native[1]} px" in page.locator("#originalCaption").inner_text()
         assert "fichier vérifié par empreinte" in page.locator("#originalCaption").inner_text()
+        overlay = page.locator("#rasterOverlayEditor")
+        overlay.get_by_text("Retoucher une copie en direct", exact=True).click()
+        overlay.get_by_role("button", name="Ajouter un rectangle").click()
+        overlay.get_by_label("Position X (%)", exact=True).fill("15")
+        overlay.get_by_label("Position X (%)", exact=True).press("Tab")
+        overlay.get_by_role("button", name="Ajouter du texte").click()
+        overlay.get_by_label("Texte ajouté").fill("Retouche E2E")
+        overlay.get_by_label("Texte ajouté").press("Tab")
+        overlay.get_by_role("button", name="Annuler", exact=True).click()
+        assert overlay.get_by_label("Texte ajouté").input_value() == ""
+        overlay.get_by_role("button", name="Rétablir", exact=True).click()
+        assert overlay.get_by_label("Texte ajouté").input_value() == "Retouche E2E"
+        with page.expect_download() as overlay_download:
+            overlay.get_by_role("button", name="Exporter la copie retouchée (PNG)").click()
+        overlay_bytes = overlay_download.value.path().read_bytes()
+        assert overlay_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+        assert [int.from_bytes(overlay_bytes[n:n+4], 'big') for n in (16,20)] == native
+
         with page.expect_download() as native_download:
             page.get_by_role("button", name="Télécharger l’original", exact=True).click()
         assert native_download.value.path().read_bytes() == original_bytes
@@ -303,6 +350,26 @@ try:
             assert saved.ok, saved.text()
         page.reload(wait_until="networkidle")
         page.get_by_text("Laboratoire d’analyse visuelle", exact=True).click()
+        report = page.locator("#labSavedReports .v10-layer-item").filter(has_text="Source test 0")
+        report.get_by_text("Renommer le rapport en direct", exact=True).click()
+        report.get_by_label("Nom du rapport").fill("Source test 0 · Nom affiché")
+        assert "Nom affiché" in report.locator("strong").inner_text()
+        report.get_by_role("button", name="Enregistrer les modifications").click()
+        report.get_by_text("Modifications enregistrées.", exact=True).wait_for()
+        source_document = next(x for x in page.request.get(f"{url}/api/v10/visual_reports").json() if x["id"] == "source_test_0")
+        assert source_document["title"]=="Source test 0" and source_document["displayTitle"].endswith("Nom affiché")
+        report.get_by_role("button", name="Ouvrir", exact=True).click()
+        page.get_by_role("button", name="Ouvrir ce rapport en rétro-conception", exact=True).click()
+        assert page.locator("#v10ReverseLayers .v10-layer-item").count() == 0
+        page.click('button[data-page="studio"]')
+        page.get_by_role("button", name="Préparer l’ADN depuis ce rapport").click()
+        page.click("#v10DnaExtract")
+        page.locator("#v10DnaList h3").filter(has_text="Source test 0").wait_for()
+        profiles = page.request.get(f"{url}/api/v10/visual_dna").json()
+        report_profile = next(d for d in profiles if d.get("sourceId") == "source_test_0")
+        assert report_profile["colorSignature"]["palette"] == []
+        assert report_profile["typography"] == "Non déterminé dans le rapport"
+        page.click('button[data-page="studio"]')
         for i, (file, required, forbidden) in enumerate(scenarios):
             page.locator("#labSavedReports .v10-layer-item").filter(has_text=f"Source test {i}").get_by_role("button",name="Ouvrir",exact=True).click()
             page.get_by_role("button", name="Envoyer l’analyse au brief", exact=True).click()
