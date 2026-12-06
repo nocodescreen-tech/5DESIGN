@@ -1,3 +1,4 @@
+import {sourceKinds,sourceRelations} from './source-layout.mjs';
 const str=(minLength=1,maxLength=256)=>({type:'string',minLength,maxLength});
 const one=(...values)=>({enum:values});
 const number=(minimum,maximum)=>({type:'number',minimum,maximum});
@@ -45,7 +46,7 @@ export const designIRSchema={
  qualityRules:obj({minTextContrast:number(1,21),maxHeadlineOcclusion:unit,checkSafeArea:{type:'boolean'},maxRepairs:integer(0,2),validationTarget:one('command')}),
  provenance:list(obj({path:str(1,200),source,detail:str(0,350)}),80,1),
  uncertainty:list(obj({path:str(1,200),level:one('low','medium','high'),reason:str(1,350)}),48)
- },{sourceArtwork:obj({fileName:str(1,240),mimeType:one('image/jpeg','image/png','image/webp'),byteLength:integer(1,26214400),sha256:{type:'string',pattern:'^[0-9a-f]{64}$'},elementId:id,match:one('sha256','dimensions-only')})})
+ },{sourceArtwork:obj({fileName:str(1,240),mimeType:one('image/jpeg','image/png','image/webp'),byteLength:integer(1,26214400),sha256:{type:'string',pattern:'^[0-9a-f]{64}$'},elementId:id,match:one('sha256','dimensions-only')}),sourceReconstruction:obj({scene:str(1,1400),blocks:list(obj({id,kind:one(...sourceKinds),label:str(1,420),box:rect,order:integer(0,100),text:str(0,1100)}),24,1),relations:list(obj({from:id,to:id,kind:one(...sourceRelations)}),28),unknowns:list(str(1,300),28)})})
 };
 export function schemaIssues(value,schema=designIRSchema,path='$'){
  const out=[];

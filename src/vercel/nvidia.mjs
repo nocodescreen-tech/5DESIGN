@@ -1,3 +1,4 @@
+import {cleanSourceLayout,SOURCE_LAYOUT_PROMPT} from '../../public/modules/source-layout.mjs';
 import {cleanVisualStructure,VISUAL_STRUCTURE_PROMPT} from '../../public/modules/visual-structure.mjs';
 import {ART_DIRECTOR} from './creative-knowledge.mjs';
 const ORIGIN='https://integrate.api.nvidia.com';
@@ -211,6 +212,19 @@ function labProviderIssue(error){
  const providerCode=safe(error);
  const code=providerCode==='NVIDIA_HTTP_429'?'rate_limit':providerCode==='NVIDIA_NETWORK_OR_TIMEOUT'?'network_or_timeout':providerCode==='NVIDIA_INVALID_RESPONSE'?'invalid_provider_response':'provider_error';
  return {code,providerCode};
+}
+export async function inspectSourceArtwork(image,env){
+ if(!validateImage(image))throw Error('NVIDIA_INVALID_IMAGE');
+ const j=await request('/chat/completions',{model:VERIFIED_PRIMARY,stream:false,temperature:.05,chat_template_kwargs:{enable_thinking:false},max_tokens:4800,
+  messages:[{role:'system',content:SOURCE_LAYOUT_PROMPT},{role:'user',content:[{type:'text',text:'Relève les éléments et textes de cette affiche uniquement.'},{type:'image_url',image_url:{url:image}}]}]
+ },env,36000);
+ const choice=j.choices?.[0],response=choice?.message?.content;
+ if(typeof response!=='string'||response.length>44000||choice.finish_reason==='length')throw Error('NVIDIA_SOURCE_INCOMPLETE');
+ let raw;
+ try{raw=JSON.parse(response.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,''));}catch{throw Error('NVIDIA_SOURCE_INCOMPLETE');}
+ const layout=cleanSourceLayout(raw);
+ if(!layout)throw Error('NVIDIA_SOURCE_INCOMPLETE');
+ return {model:VERIFIED_PRIMARY,layout};
 }
 export async function inspectRegion(image,zone,env,{sections:requested=LAB_SECTIONS}={}){
  if(!validateImage(image)||!ALLOWED_ZONES.has(zone))throw Error('NVIDIA_INVALID_IMAGE');

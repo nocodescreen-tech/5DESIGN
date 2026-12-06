@@ -162,7 +162,7 @@ try:
         # A saved Lab report converts without reuploading the reference.
         page.locator("#labSavedReports .v10-layer-item").first.get_by_role("button", name="Ouvrir").click()
         assert page.locator("#labApplyDesignIR").is_enabled()
-        assert page.locator("#labApplyDesignIR").inner_text() == "Envoyer au brief"
+        assert page.locator("#labApplyDesignIR").inner_text() == "Adapter au projet"
         page.locator("#labApplyDesignIR").click()
         page.get_by_text("2 élément(s) DesignIR intégrés.", exact=False).wait_for(timeout=5000)
         assert "visual-subject-mask" not in page.locator("#output").inner_text()  # export is human-readable
@@ -239,6 +239,41 @@ try:
         reattach.value.set_files(original)
         page.locator("#originalBrief").wait_for(timeout=5000)
         page.get_by_role("button", name="Fermer et libérer l’image").click()
+
+        # Source-first path: switch references in one session without inheriting anything.
+        extra = Path(os.environ.get("PLAYWRIGHT_SECOND_FLYER", ROOT / "test" / "fixtures" / "design-ir-live.jpg"))
+        scenarios = [(original, "Manette de jeu", "EXQ"), (extra, "Minibus à droite", "Manette")]
+        for i, (file, _, _) in enumerate(scenarios):
+            data = base64.b64encode(file.read_bytes()).decode()
+            w, h = page.evaluate("""data => new Promise((ok,fail) => {
+                const im = new Image(); im.onload=()=>ok([im.naturalWidth,im.naturalHeight]);
+                im.onerror=fail; im.src='data:image/jpeg;base64,'+data;
+            })""", data)
+            report = {"id":f"source_test_{i}", "title":f"Source test {i}", "measured":{"width":w,"height":h,"paletteSample":[],"sourceSha256":hashlib.sha256(file.read_bytes()).hexdigest()}, "regions":[{"zone":"global","sections":{"inventory":scenarios[i][1],"uncertainty":"Petits caractères à relire."}}], "errors":[]}
+            saved = page.request.put(f"{url}/api/v10/visual_reports/source_test_{i}", data=report, headers={"Origin":url})
+            assert saved.ok, saved.text()
+        page.reload(wait_until="networkidle")
+        page.get_by_text("Laboratoire d’analyse visuelle", exact=True).click()
+        for i, (file, required, forbidden) in enumerate(scenarios):
+            page.locator("#labSavedReports .v10-layer-item").filter(has_text=f"Source test {i}").get_by_role("button",name="Ouvrir",exact=True).click()
+            page.get_by_role("button", name="Envoyer l’analyse au brief", exact=True).click()
+            assert required in page.locator("#originalBriefText").inner_text()
+            assert forbidden not in page.locator("#originalBriefText").inner_text()
+            assert page.locator("#originalPreview").is_hidden()
+            with page.expect_download() as report_brief:
+                page.get_by_role("button", name="Exporter le JSON du brief", exact=True).click()
+            structured = json.loads(report_brief.value.path().read_text())
+            assert structured["source"]["reportId"] == f"source_test_{i}"
+            assert structured["zones"][0]["sections"]["inventory"] == required
+            page.get_by_role("button", name="Fermer et libérer l’image").click()
+            with page.expect_file_chooser() as attach:
+                page.get_by_role("button", name="Vérifier sur l’image originale", exact=True).click()
+            attach.value.set_files(file)
+            page.get_by_role("heading", name="Brief de reconstruction · image source").wait_for(timeout=10000)
+            brief = page.locator("#originalBriefText").inner_text()
+            assert required in brief and forbidden not in brief and '"Bon week-end"' not in brief
+            assert file.name in brief
+            page.get_by_role("button", name="Fermer et libérer l’image").click()
 
         # 10. Verify Mobile Viewport (390x844) layout, no horizontal overflow, navigation works
         page.set_viewport_size({"width": 390, "height": 844})

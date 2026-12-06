@@ -7,6 +7,7 @@ import { LAB_SECTIONS } from '../src/vercel/nvidia.mjs';
 const docs = new Map();
 const user = { id: '11111111-1111-4111-8111-111111111111', email: 'e2e@5design.test' };
 
+let sourceScanCount=0;
 globalThis.fetch = async (input, init = {}) => {
   const url = String(input);
   if (url.includes('/auth/v1/user')) {
@@ -47,6 +48,15 @@ globalThis.fetch = async (input, init = {}) => {
     const body = JSON.parse(init.body || '{}');
     const isLab = JSON.stringify(body).includes('forensique');
     const isAutofill = JSON.stringify(body).includes('extraction de brief');
+    if (body.messages[0]?.content.includes('Analyse de reconstruction, à partir de CETTE image')){
+      const exq=++sourceScanCount===2;
+      const scene=exq?'Route et minibus, coureur au centre.':'Personne derrière un panneau avec une manette.';
+      const blocks=exq?[
+        {id:'van',kind:'object',label:'Minibus à droite',box:{x:.54,y:0,width:.46,height:.90},order:25,text:''},
+        {id:'logo',kind:'logo',label:'Logo rouge',box:{x:.04,y:.03,width:.23,height:.07},order:30,text:'EXQ'}
+      ]:[{id:'controller',kind:'object',label:'Manette de jeu',box:{x:.4,y:.57,width:.2,height:.2},order:58,text:''}];
+      return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({scene,blocks,relations:[],unknowns:[]})}}]}));
+    }
     if (isLab) {
       const sections = Object.fromEntries(LAB_SECTIONS.map((s) => [s, `Analyse E2E pour ${s} — observation vérifiée.`]));
       const structure={version:1,elements:[

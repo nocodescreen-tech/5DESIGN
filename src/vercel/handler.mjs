@@ -1,7 +1,7 @@
 import {inspectRenderEvidence} from '../validation/render-review.mjs';
 import { compileDesignIR } from '../../public/modules/design-ir-compiler.mjs';
 import { createHash } from 'node:crypto';
-import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,reviewBrief,reviewDesignIR,reviewRenderedImage,creativeChat,creativeStream,validateChat,inspectRegion,compressContext,extractBriefFromMessage} from './nvidia.mjs';
+import {models,discover,generateAI,safe,analyzeImage,concepts,compareImages,reviewBrief,reviewDesignIR,reviewRenderedImage,creativeChat,creativeStream,validateChat,inspectSourceArtwork,inspectRegion,compressContext,extractBriefFromMessage} from './nvidia.mjs';
 import {searchReferences} from './research.mjs';
 import { assets } from './assets.mjs';
 import { authRoute,currentUser,token,hasSession } from './auth.mjs';
@@ -14,7 +14,7 @@ import { extractClientInfo, checkIpRateLimit, hasSuspiciousPath, logSecurityEven
 const dbClient = createDbClient;
 const V10_DOMAINS = new Set(['collections', 'visual_reports', 'visual_dna', 'knowledge', 'conversations', 'context_summaries', 'brands', 'campaigns', 'quality_reviews', 'research_sessions', 'creative_preferences']);
 const aiLimits=new Map();
-function allowAI(id,path){const now=Date.now();for(const [k,v] of aiLimits)if(v.until<=now)aiLimits.delete(k);const k=id+':'+path,v=aiLimits.get(k)||{n:0,until:now+60000};if(v.n>=(path.endsWith('/lab')?6:path.endsWith('/compress')?3:path.endsWith('/chat')?8:path.endsWith('/generate')?3:1)||aiLimits.size>5000)return false;v.n++;aiLimits.set(k,v);return true}
+function allowAI(id,path){const now=Date.now();for(const [k,v] of aiLimits)if(v.until<=now)aiLimits.delete(k);const k=id+':'+path,v=aiLimits.get(k)||{n:0,until:now+60000};if(v.n>=(path.endsWith('/lab')?6:path.endsWith('/compress')?3:path.endsWith('/chat')?8:path.endsWith('/generate')?3:path.endsWith('/source-artwork')?2:1)||aiLimits.size>5000)return false;v.n++;aiLimits.set(k,v);return true}
 const ns=new Set(['projects','references','favorites']);
 const headers={'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Strict-Transport-Security':'max-age=63072000; includeSubDomains; preload','Permissions-Policy':'camera=(), microphone=(), geolocation=(), payment=(), usb=()','X-Permitted-Cross-Domain-Policies':'none','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8',...extra}});
@@ -69,6 +69,10 @@ export default { async fetch(req,env){
    }
    if(p==='/api/ai/review'){if(typeof body?.original!=='string'||typeof body?.command!=='string'||body.original.length>12000||body.command.length>24000)return json({error:'Brief invalide'},400);return json(await reviewBrief(body.original,body.command))}
    if(p==='/api/ai/research')return json(await searchReferences(body?.query));
+   if(p==='/api/ai/source-artwork'){
+    try{return json(await inspectSourceArtwork(body?.image));}
+    catch(e){if(e.message==='NVIDIA_INVALID_IMAGE')return json({error:e.message},400);throw e;}
+   }
    if(p==='/api/ai/lab'){
     try{return json(await inspectRegion(body?.image,body?.zone,undefined,{sections:body?.sections}));}
     catch(e){if(['NVIDIA_INVALID_IMAGE','NVIDIA_INVALID_SECTIONS'].includes(e.message))return json({error:e.message},400);throw e;}

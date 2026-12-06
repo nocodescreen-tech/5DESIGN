@@ -1859,6 +1859,157 @@
         "elementId",
         "match"
       ]
+    },
+    "sourceReconstruction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "scene": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1400
+        },
+        "blocks": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96,
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "kind": {
+                "enum": [
+                  "background",
+                  "scene",
+                  "person",
+                  "object",
+                  "title",
+                  "logo",
+                  "date",
+                  "copy",
+                  "contact",
+                  "footer",
+                  "effect",
+                  "graphic"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 420
+              },
+              "box": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "x": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "y": {
+                    "type": "number",
+                    "minimum": 0,
+                    "maximum": 1
+                  },
+                  "width": {
+                    "type": "number",
+                    "minimum": 0.001,
+                    "maximum": 1
+                  },
+                  "height": {
+                    "type": "number",
+                    "minimum": 0.001,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "x",
+                  "y",
+                  "width",
+                  "height"
+                ]
+              },
+              "order": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "text": {
+                "type": "string",
+                "minLength": 0,
+                "maxLength": 1100
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "label",
+              "box",
+              "order",
+              "text"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 24
+        },
+        "relations": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "from": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96,
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "to": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 96,
+                "pattern": "^[a-z][a-z0-9-]*$"
+              },
+              "kind": {
+                "enum": [
+                  "covers",
+                  "holds",
+                  "behind",
+                  "inside"
+                ]
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "kind"
+            ]
+          },
+          "minItems": 0,
+          "maxItems": 28
+        },
+        "unknowns": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "minItems": 0,
+          "maxItems": 28
+        }
+      },
+      "required": [
+        "scene",
+        "blocks",
+        "relations",
+        "unknowns"
+      ]
     }
   },
   "required": [

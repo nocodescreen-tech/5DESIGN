@@ -135,3 +135,7 @@ aside nav button { padding: 9px 11px; font-size: 12px; }
 .original-brief img{display:block;max-width:100%;width:auto;height:auto;max-height:70vh;object-fit:contain;margin:1rem auto}
 .original-brief .actions{display:flex;flex-wrap:wrap;gap:.5rem}
 .original-brief pre{white-space:pre-wrap;overflow-wrap:anywhere}
+
+.original-brief img[hidden],.original-brief button[hidden]{display:none}
+
+.source-brief-active :is(#output,#copy,#download,#save,#irDownload,#designIRPanel,#renderQualityPanel){display:none}
