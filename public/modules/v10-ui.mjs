@@ -1,3 +1,4 @@
+import {mountLiveCardEditor} from './live-card-editor.mjs';
 import { buildEstimatedLayerTree, generateSchematicSvg, exportReverseDesignMarkdown } from './reverse-design.mjs';
 import { extractVisualDna, mixVisualDna } from './visual-dna.mjs';
 import { retrieveRelevantKnowledge, KNOWLEDGE_DOMAINS } from './knowledge-base.mjs';
@@ -239,24 +240,18 @@ function initKnowledgeBase() {
     const cards = retrieveRelevantKnowledge(searchInput.value, domainSelect.value, customCards, 20);
     list.replaceChildren(...cards.map((c) => {
       const card = el('div', null, 'v10-card');
-      card.append(
-        el('span', `${c.domain} · ${c.status}`, 'v10-badge'),
-        el('h3', c.title),
-        el('p', c.definition),
-        el('small', `Paramètres : ${c.parameters || '-'} | Provenance : ${c.provenance}`, 'muted'),
-      );
-      if (c.isUserCustom) {
-        const acts = el('div', null, 'actions');
-        const editBtn = el('button', 'Modifier', 'secondary');
-        editBtn.type = 'button';
-        editBtn.onclick = async () => {
-          const nextDef = prompt('Nouvelle définition :', c.definition);
-          if (!nextDef?.trim()) return;
-          const updated = { ...c, definition: nextDef.trim() };
-          customCards = customCards.map((x) => (x.id === c.id ? updated : x));
-          render();
-          try { await v10Api('knowledge', 'PUT', c.id, updated); } catch { /* safe */ }
-        };
+      const heading=el('h3',c.title),definition=el('p',c.definition),meta=el('small',null,'muted');
+      function previewKnowledge(value){heading.textContent=value.title;definition.textContent=value.definition;meta.textContent='Paramètres : '+(value.parameters||'-')+' | Provenance : '+value.provenance;}
+      previewKnowledge(c);
+      card.append(el('span',`${c.domain} · ${c.status}`,'v10-badge'),heading,definition,meta);
+      if(c.isUserCustom){
+        const acts=el('div',null,'actions');
+        const edit=mountLiveCardEditor({
+          title:'Modifier la fiche en direct',
+          fields:[{key:'title',label:'Titre de la fiche',required:true},{key:'definition',label:'Définition',required:true,multiline:true,max:2000},{key:'parameters',label:'Paramètres',multiline:true,max:1200}],
+          read:key=>c[key],draft(values){if(!values.title.trim()||!values.definition.trim())return null;return {...c,title:values.title.trim(),definition:values.definition.trim(),parameters:values.parameters.trim()};},
+          onPreview:previewKnowledge,onRestore:()=>previewKnowledge(c),async onSave(updated){await v10Api('knowledge','PUT',c.id,updated);customCards=customCards.map(x=>x.id===c.id?updated:x);render();}
+        });
         const delBtn = el('button', 'Supprimer', 'secondary');
         delBtn.type = 'button';
         delBtn.onclick = async () => {
@@ -264,8 +259,8 @@ function initKnowledgeBase() {
           render();
           try { await v10Api('knowledge', 'DELETE', c.id); } catch { /* safe */ }
         };
-        acts.append(editBtn, delBtn);
-        card.append(acts);
+        acts.append(delBtn);
+        card.append(edit,acts);
       }
       return card;
     }));
@@ -342,24 +337,22 @@ function initBrandAndCampaign() {
     if (!brandList) return;
     brandList.replaceChildren(...savedBrands.map((b) => {
       const card = el('div', null, 'v10-card');
-      card.append(
-        el('span', b.isInternal5Dev ? 'Système 5DEV' : 'Client', 'v10-badge'),
-        el('h3', b.name),
-        el('p', `Palette : ${(b.primaryPalette || []).join(', ')}`),
-        el('p', b.artDirection || '', 'muted'),
-      );
-      if (!b.isInternal5Dev) {
-        const acts = el('div', null, 'actions');
-        const editBtn = el('button', 'Modifier', 'secondary');
-        editBtn.type = 'button';
-        editBtn.onclick = async () => {
-          const nextName = prompt('Nom de la marque :', b.name);
-          if (!nextName?.trim()) return;
-          const updated = { ...b, name: nextName.trim() };
-          savedBrands = savedBrands.map((x) => (x.id === b.id ? updated : x));
-          renderBrands();
-          try { await v10Api('brands', 'PUT', b.id, updated); } catch { /* safe */ }
-        };
+      const nameHeading=el('h3',b.name),colors=el('p'),direction=el('p',b.artDirection||'','muted'),swatches=el('div',null,'live-card-palette'),type=el('small',b.typography||'');
+      function updateBrandPreview(data){
+        nameHeading.textContent=data.name;colors.textContent='Palette : '+(data.primaryPalette??[]).join(', ');direction.textContent=data.artDirection||'';type.textContent=data.typography||'';
+        swatches.replaceChildren(...(data.primaryPalette??[]).filter(hex=>/^#[0-9a-f]{6}$/i.test(hex)).map(hex=>{const dot=el('span');dot.style.backgroundColor=hex;dot.title=hex;return dot;}));
+      }
+      updateBrandPreview(b);
+      card.append(el('span',b.isInternal5Dev?'Système 5DEV':'Client','v10-badge'),nameHeading,colors,swatches,direction,type);
+      if(!b.isInternal5Dev){
+        const acts=el('div',null,'actions');
+        const edit=mountLiveCardEditor({
+          title:'Modifier la marque en direct',
+          fields:[{key:'name',label:'Nom de la marque',required:true},{key:'palette',label:'Palette HEX',required:true},{key:'typography',label:'Typographie'},{key:'artDirection',label:'Direction artistique',multiline:true,max:1800}],
+          read:key=>key==='palette'?(b.primaryPalette??[]).join(', '):b[key],
+          draft(values){const primaryPalette=values.palette.split(/[\s,;]+/).filter(Boolean).map(x=>x.toUpperCase());if(!values.name.trim()||!primaryPalette.length||primaryPalette.length>12||primaryPalette.some(x=>!/^#[0-9A-F]{6}$/.test(x)))return null;return {...b,name:values.name.trim(),primaryPalette,typography:values.typography.trim(),artDirection:values.artDirection.trim()};},
+          onPreview:updateBrandPreview,onRestore:()=>updateBrandPreview(b),async onSave(updated){await v10Api('brands','PUT',b.id,updated);savedBrands=savedBrands.map(x=>x.id===b.id?updated:x);renderBrands();}
+        });
         const delBtn = el('button', 'Supprimer', 'secondary');
         delBtn.type = 'button';
         delBtn.onclick = async () => {
@@ -367,8 +360,8 @@ function initBrandAndCampaign() {
           renderBrands();
           try { await v10Api('brands', 'DELETE', b.id); } catch { /* safe */ }
         };
-        acts.append(editBtn, delBtn);
-        card.append(acts);
+        acts.append(delBtn);
+        card.append(edit,acts);
       }
       return card;
     }));
@@ -408,16 +401,20 @@ function initBrandAndCampaign() {
     campList.replaceChildren(...savedCampaigns.map((c) => {
       const card = el('div', null, 'v10-card');
       const acts = el('div', null, 'actions');
-      const editBtn = el('button', 'Renommer', 'secondary');
-      editBtn.type = 'button';
-      editBtn.onclick = async () => {
-        const nextTitle = prompt('Titre de la campagne :', c.title);
-        if (!nextTitle?.trim()) return;
-        const updated = { ...c, title: nextTitle.trim() };
-        savedCampaigns = savedCampaigns.map((x) => (x.id === c.id ? updated : x));
-        renderCampaigns();
-        try { await v10Api('campaigns', 'PUT', c.id, updated); } catch { /* safe */ }
-      };
+      const badge=el('span',null,'v10-badge'),title=el('h3'),layout=el('p',null,'muted');
+      function previewCampaign(data){badge.textContent=data.deliverableType+' · '+data.format;title.textContent=data.title;layout.textContent=data.dimensions.width+'×'+data.dimensions.height+' px · '+data.layoutAdaptation;}
+      previewCampaign(c);
+      const edit=mountLiveCardEditor({
+       title:'Modifier la campagne en direct',
+       fields:[{key:'title',label:'Titre de la campagne',required:true},{key:'format',label:'Format de campagne',choices:Object.fromEntries(Object.keys(FORMAT_SPECS).map(x=>[x,x]))},{key:'deliverableType',label:'Livrable de campagne',choices:Object.fromEntries(CAMPAIGN_DELIVERABLE_TYPES.map(x=>[x,x]))}],
+       read:key=>c[key],
+       draft(values){
+        if(!values.title.trim()||!FORMAT_SPECS[values.format]||!CAMPAIGN_DELIVERABLE_TYPES.includes(values.deliverableType))return null;
+        const item=adaptCampaignDeliverable({id:c.campaignId,title:values.title.trim(),brandId:c.sharedIdentity?.brandId,palette:c.sharedIdentity?.palette,typography:c.sharedIdentity?.typography,emotion:c.sharedIdentity?.emotion,description:c.socialCopy5Dev?.description,cta:c.socialCopy5Dev?.cta},values.deliverableType,values.format);
+        return {...c,...item,id:c.id,title:values.title.trim()};
+       },
+       onPreview:previewCampaign,onRestore:()=>previewCampaign(c),async onSave(updated){await v10Api('campaigns','PUT',c.id,updated);savedCampaigns=savedCampaigns.map(x=>x.id===c.id?updated:x);renderCampaigns();}
+      });
       const delBtn = el('button', 'Supprimer', 'secondary');
       delBtn.type = 'button';
       delBtn.onclick = async () => {
@@ -425,13 +422,8 @@ function initBrandAndCampaign() {
         renderCampaigns();
         try { await v10Api('campaigns', 'DELETE', c.id); } catch { /* safe */ }
       };
-      acts.append(editBtn, delBtn);
-      card.append(
-        el('span', `${c.deliverableType} · ${c.format}`, 'v10-badge'),
-        el('h3', c.title),
-        el('p', `${c.dimensions.width}×${c.dimensions.height} px · ${c.layoutAdaptation}`, 'muted'),
-        acts,
-      );
+      acts.append(delBtn);
+      card.append(badge,title,layout,edit,acts);
       return card;
     }));
   };

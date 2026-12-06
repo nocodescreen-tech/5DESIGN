@@ -1,3 +1,4 @@
+import {designDragTarget,moveDesignElement} from './design-live-geometry.mjs';
 import {textLayout} from './design-text-layout.mjs';
 /**
  * V11 DesignIR inspector. All edits apply to a detached snapshot. A host
@@ -74,10 +75,10 @@ export function displayLineBreakOffsets(source,edited){
   return {lineBreaks:breaks,lines:layout.lines.length};
 }
 
-export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
+export function mountDesignIRInspector(host, {onChange = () => {},validateMove = () => ''} = {}) {
   let ir = null, issues = [], selected = '', expert = false, compare = false;
   let undoStack = [], redoStack = [];
-  let localError = '';
+  let localError = '',liveControl=null,lastControl=null;
   let metricInputs = '', metrics = [];
   const ownerDocument=host.ownerDocument??globalThis.document;
   const invalidateFontMetrics=()=>{metricInputs='';if(ir&&root.isConnected)render();};
@@ -85,6 +86,7 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
 
   const root = html('section', null, 'v10-card');
   root.setAttribute('aria-label', 'Inspecteur de composition DesignIR');
+  root.classList.add('design-live-inspector');
   const heading = html('h3', 'Inspecteur de composition · V11');
   const toolbar = html('div', null, 'actions');
   const expertButton = button('Mode expert', () => { expert = !expert; render(); });
@@ -93,13 +95,14 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
   const compareButton = button('Comparer à la version précédente', () => { compare = !compare; render(); });
   toolbar.append(expertButton, undoButton, redoButton, compareButton);
   const summary = html('p');
+  const canvasHelp=html('small','Déplace un calque directement sur le canevas ou avec les flèches. Les modifications restent dans le brouillon.','muted');
   const preview = html('div', null, 'v10-svg-preview');
   const details = html('div', null, 'v10-layer-list');
   const report = html('div');
   report.setAttribute('aria-live', 'polite');
   const history = html('p');
   history.setAttribute('aria-live', 'polite');
-  root.append(heading, toolbar, summary, preview, details, report, history);
+  root.append(heading,toolbar,summary,canvasHelp,preview,details,report,history);
   host.append(root);
 
   function emit(previous) {
@@ -120,12 +123,13 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
     mutator(next);
     if (!delta(previous, next).length) return;
     const previousRedo = redoStack;
-    if (undoStack.length === CAPACITY) undoStack.shift();
-    undoStack.push(previous);
+    const coalesced=liveControl&&liveControl===lastControl;
+    if(!coalesced){if (undoStack.length === CAPACITY) undoStack.shift();undoStack.push(previous);}
+    lastControl=liveControl;
     redoStack = [];
     ir = next;
     if (!emit(previous)) {
-      undoStack.pop();
+      if(!coalesced)undoStack.pop();
       redoStack = previousRedo;
       render();
     }
@@ -133,6 +137,7 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
 
   function move(from, to) {
     if (!from.length) return;
+    lastControl=null;
     const previous = clone(ir);
     const candidate = from.pop();
     to.push(previous);
@@ -140,6 +145,13 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
     if (!emit(previous)) { from.push(candidate); to.pop(); render(); }
   }
 
+  function live(input,receive){
+    input.addEventListener('input',()=>{
+      liveControl=input;
+      try{receive();}finally{liveControl=null;}
+    });
+    input.addEventListener('blur',()=>{if(input===lastControl){lastControl=null;queueMicrotask(()=>{if(input.isConnected)renderDetails();});}});
+  }
   function numbers(label, value, min, max, step, change) {
     const input = html('input');
     input.type = 'number';
@@ -147,6 +159,7 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
     input.max = String(max);
     input.step = String(step);
     input.value = fmt(value);
+    live(input,()=>{if(input.value!==''&&input.checkValidity()&&Number.isFinite(input.valueAsNumber))change(input.valueAsNumber);});
     input.addEventListener('change', () => {
       if (input.value === '' || !input.checkValidity() || !Number.isFinite(input.valueAsNumber)) {
         input.reportValidity();
@@ -174,6 +187,7 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
     const input = html('input');
     input.type = 'color';
     input.value = safeHex(value) ? value : '#000000';
+    live(input,()=>change(input.value.toUpperCase()));
     input.addEventListener('change', () => change(input.value.toUpperCase()));
     return field(label, input);
   }
@@ -203,19 +217,64 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
       const ink = safeHex(textNode?.color) ? textNode.color : '#132E40';
       const active = node.id === selected;
       const g = svg('g', {role:'button', tabindex:0, 'aria-pressed':active,
-        'aria-label':`Sélectionner ${node.role ?? node.id}`, transform:`rotate(${n(node.rotation)} ${x+ew/2} ${y+eh/2})`});
+        'aria-label':`Sélectionner ${node.role ?? node.id}`,'pointer-events':node.role==='effect'&&!active?'none':'auto', transform:`rotate(${n(node.rotation)} ${x+ew/2} ${y+eh/2})`});
       const choose = () => { selected = node.id; render(); details.querySelector('[data-active-layer]')?.focus(); };
-      g.addEventListener('click', choose);
+      function place(target){
+        if(!target)return;
+        const test=clone(ir);moveDesignElement(test,node.id,target);
+        const blocked=validateMove(test);
+        if(blocked){localError=blocked;render();return;}
+        selected=node.id;
+        apply(next=>moveDesignElement(next,node.id,target));
+      }
+      const movable=designDragTarget(ir,node.id,0,0)!==null;
+      if(movable){
+        g.classList.add('design-live-movable');
+        let drag=null,stopped=false;
+        const original=g.getAttribute('transform');
+        g.addEventListener('pointerdown',e=>{
+          if(e.button!==0)return;
+          const r=page.getBoundingClientRect();if(r.width<=0||r.height<=0)return;
+          drag={id:e.pointerId,x:e.clientX,y:e.clientY,w:r.width,h:r.height,active:false,target:null};stopped=false;
+          g.setPointerCapture(e.pointerId);
+        });
+        g.addEventListener('pointermove',e=>{
+          if(!drag||drag.id!==e.pointerId)return;
+          const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+          if(!drag.active&&Math.hypot(dx,dy)<3)return;
+          drag.active=true;
+          drag.target=designDragTarget(ir,node.id,dx/drag.w,dy/drag.h);
+          if(drag.target)g.setAttribute('transform',`translate(${(drag.target.x-node.x)*w} ${(drag.target.y-node.y)*h}) ${original}`);
+        });
+        g.addEventListener('pointerup',e=>{
+          if(!drag||drag.id!==e.pointerId)return;
+          const target=drag.target;
+          stopped=drag.active;drag=null;
+          if(stopped){g.setAttribute('transform',original);place(target);}
+        });
+        g.addEventListener('pointercancel',()=>{drag=null;stopped=false;g.setAttribute('transform',original);});
+        g.addEventListener('click',()=>{if(!stopped)choose();stopped=false;});
+      }else g.addEventListener('click',choose);
       g.addEventListener('keydown', event => {
+        const dirs={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]};
         if (event.key === ' ' || event.key === 'Enter') { event.preventDefault(); choose(); }
+        else if(movable&&dirs[event.key]){event.preventDefault();const amount=event.shiftKey?.01:.002;place(designDragTarget(ir,node.id,dirs[event.key][0]*amount,dirs[event.key][1]*amount));preview.querySelector('[aria-pressed="true"]')?.focus();}
       });
       g.append(svg('rect', {x, y, width:Math.max(0,ew), height:Math.max(0,eh), fill:ink,
         'fill-opacity':active ? .22 : .09, stroke:active?'#E65B20':ink,'stroke-width':active?2:1}));
-      if (ew > 36 && eh > 17) {
-        const label = svg('text', {x:x+5,y:y+13, fill:ink, 'font-size':10,
-          'font-weight':active?700:500,'pointer-events':'none'});
-        // Show a short label; the complete copy remains in the inspector fields.
-        label.textContent = [...String(textNode?.text ?? node.role ?? node.id)].slice(0, Math.min(35,Math.floor(ew/6))).join('');
+      if(textNode&&ew>6&&eh>6){
+        const metric=metrics.find(m=>m.id===textNode.id);
+        const lines=metric?.lines?.map(l=>l.text)??textLayout(textNode.text,textNode.lineBreaks).lines;
+        const size=Math.max(4,(metric?.fontSize??textNode.pixelSize)*h/Math.max(1,height));
+        const align=textNode.alignment,tx=align==='left'?x+1:align==='right'?x+ew-1:x+ew/2;
+        const clipId='design-live-clip-'+node.id;
+        const clip=svg('clipPath',{id:clipId});clip.append(svg('rect',{x,y,width:ew,height:eh}));g.append(clip);
+        const text=svg('text',{fill:ink,'font-size':size,'font-weight':textNode.weight,'font-family':metric?.font??'sans-serif','text-anchor':align==='left'?'start':align==='right'?'end':'middle','letter-spacing':textNode.tracking*size,'clip-path':'url(#'+clipId+')','pointer-events':'none','xml:space':'preserve'});
+        lines.slice(0,24).forEach((line,i)=>{const span=svg('tspan',{x:tx,y:y+size*(.86+i*textNode.leading)});span.textContent=line;text.append(span);});
+        g.append(text);
+      }else if (ew > 36 && eh > 17) {
+        const label = svg('text', {x:x+5,y:y+13, fill:ink, 'font-size':10,'font-weight':active?700:500,'pointer-events':'none'});
+        label.textContent = [...String(node.role ?? node.id)].slice(0, Math.min(35,Math.floor(ew/6))).join('');
         g.append(label);
       }
       page.append(g);
@@ -420,7 +479,7 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
     if (!ir) return;
     expertButton.textContent = expert ? 'Mode automatique' : 'Mode expert';
     expertButton.setAttribute('aria-pressed', String(expert));
-    undoButton.hidden = redoButton.hidden = compareButton.hidden = !expert;
+    undoButton.hidden = redoButton.hidden = false;compareButton.hidden=!expert;
     undoButton.disabled = !undoStack.length;
     redoButton.disabled = !redoStack.length;
     compareButton.disabled = !undoStack.length;
@@ -433,7 +492,7 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
       metrics=measureDesignTypography(ir,{document:ownerDocument});
     }
     renderPreview();
-    renderDetails();
+    if(!liveControl?.isConnected)renderDetails();
     report.replaceChildren(html('strong','Rapport de validation'));
     const entries = [
       ...(localError ? [{severity:'error',message:localError}] : []),
@@ -456,7 +515,7 @@ export function mountDesignIRInspector(host, {onChange = () => {}} = {}) {
   return {
     destroy() { ownerDocument?.fonts?.removeEventListener?.('loadingdone',invalidateFontMetrics); root.remove(); },
     set(next, nextIssues = [], {resetHistory=false} = {}) {
-      if (resetHistory) { undoStack = []; redoStack = []; selected = ''; compare = false; localError = ''; }
+      if (resetHistory) { lastControl=null;undoStack = []; redoStack = []; selected = ''; compare = false; localError = ''; }
       ir = next ? clone(next) : null;
       issues = clone(nextIssues);
       if (ir && !array(ir.layerGraph).some(item=>(item.elementId||item.id)===selected)) {
