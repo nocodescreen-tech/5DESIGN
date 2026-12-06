@@ -1,5 +1,6 @@
 import {mountLiveCardEditor} from './live-card-editor.mjs';
 import { buildEstimatedLayerTree, generateSchematicSvg, exportReverseDesignMarkdown } from './reverse-design.mjs';
+import { collectVisualObservations } from './visual-to-design-ir.mjs';
 import { extractVisualDna, mixVisualDna } from './visual-dna.mjs';
 import { retrieveRelevantKnowledge, KNOWLEDGE_DOMAINS } from './knowledge-base.mjs';
 import { evaluateBriefLocally, PRE_EXPORT_CHECKLIST } from './quality-control.mjs';
@@ -17,7 +18,8 @@ const el = (tag, text, cls) => {
 let currentReverse = null;
 let savedDnas = [];
 let savedBrands = [FIVE_DEV_BRAND_PRESET];
-let lastLocalMetrics = null;
+let sourceReportForReverse=null, sourceReportForDna=null;
+const reportGlobal=report=>report.regions?.find(x=>x.zone==='global')?.sections??{};
 
 async function v10Api(domain, method = 'GET', id = '', body) {
   const r = await fetch('/api/v10/' + domain + (id ? '/' + encodeURIComponent(id) : ''), {
@@ -51,6 +53,7 @@ function initLocalPixelLab() {
   if (!input) return;
   input.addEventListener('change', async () => {
     const file = input.files?.[0];
+    $('v10LabMetrics')?.replaceChildren();
     if (!file) return;
     try {
       const bitmap = await createImageBitmap(file);
@@ -62,12 +65,12 @@ function initLocalPixelLab() {
       const ctx = canvas.getContext('2d');
       ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
-      lastLocalMetrics = measureImagePixels(data, bitmap.width, bitmap.height, file.size, file.type);
+      const lastLocalMetrics = measureImagePixels(data, bitmap.width, bitmap.height, file.size, file.type);
       const regions = planAdaptiveRegions(bitmap.width, bitmap.height, 'expert', lastLocalMetrics.edgeDensityIndex);
       bitmap.close();
 
       const box = $('v10LabMetrics');
-      if (box) {
+      if (box && input.files?.[0]===file) {
         box.replaceChildren(
           el('strong', `Mesures locales réelles : ${lastLocalMetrics.width}×${lastLocalMetrics.height} px (${lastLocalMetrics.orientation})`),
           el('p', `Luminance : ${lastLocalMetrics.meanLuminance} | Contraste : ${lastLocalMetrics.contrastIndex} | Saturation : ${lastLocalMetrics.meanSaturation}% | Régions adaptatives (Expert) : ${regions.length}`),
@@ -98,35 +101,59 @@ function initReverseDesign() {
     URL.revokeObjectURL(url);
   };
 
-  const render = () => {
-    const mode = $('v10ReverseMode')?.value || 'content_adaptation';
-    const cmdText = $('output')?.textContent || '';
-    currentReverse = buildEstimatedLayerTree({
-      localMetrics: lastLocalMetrics,
-      comp: cmdText,
-      effects: cmdText,
-    }, mode);
-
-    const svgBox = $('v10ReverseSvg');
-    if (svgBox) svgBox.innerHTML = generateSchematicSvg(currentReverse);
-
-    const list = $('v10ReverseLayers');
-    if (list) {
-      list.replaceChildren(...currentReverse.layers.map((l) => {
-        const item = el('div', null, 'v10-layer-item');
-        item.append(
-          el('strong', `${l.name} — ${l.blendMode} (${l.opacity}%)`),
-          el('span', `${l.role} | Masque : ${l.mask || 'Aucun'} | ${l.uncertainty}`),
-        );
-        return item;
+  const hint=el('p','Les schémas sont des estimations et restent modifiables avant export.','muted');
+  hint.setAttribute('role','status');genBtn.parentElement.after(hint);
+  const draw=plan=>{const box=$('v10ReverseSvg');if(box)box.innerHTML=generateSchematicSvg(plan??currentReverse);};
+  const render = (useReport=false) => {
+    const mode=$('v10ReverseMode')?.value||'content_adaptation';
+    if(useReport&&sourceReportForReverse){
+      const report=sourceReportForReverse, {width,height}=report.measured;
+      const observations=collectVisualObservations(report).elements;
+      const layers=[...observations].sort((a,b)=>a.order-b.order).map((obs,index)=>({
+        order:index+1,name:obs.label||obs.object||obs.role||'Élément '+(index+1),
+        role:obs.role,position:{x:Math.round(obs.box.x*width),y:Math.round(obs.box.y*height)},
+        dimensions:{w:Math.max(1,Math.round(obs.box.width*width)),h:Math.max(1,Math.round(obs.box.height*height))},
+        opacity:100,blendMode:'Normal',mask:null,effects:[],adjustments:[],
+        uncertainty:'Position estimée dans le rapport. Opacité et fusion non déterminées.',
       }));
+      currentReverse={mode,modeLabel:'Structure observée · '+(report.title||'analyse'),document:{width,height,grid:'Coordonnées natives'},
+       layers,limitationNotice:'Éléments structurés du rapport sélectionné uniquement. Ces cadres sont des estimations, pas des calques Photoshop.'};
+      hint.textContent=layers.length?'Estimation issue de '+report.title+' · '+layers.length+' élément(s).':'Ce rapport n’a pas d’éléments structurés. Aucun calque générique n’a été ajouté.';
+    }else{
+      const text=$('output')?.textContent||'';
+      currentReverse=buildEstimatedLayerTree({comp:text,effects:text},mode);
+      hint.textContent='Estimation issue du brief du Studio, sans image source.';
     }
-    if (expBtn) expBtn.disabled = false;
-    if (expSvgBtn) expSvgBtn.disabled = false;
-    if (expJsonBtn) expJsonBtn.disabled = false;
+    draw();
+    const list=$('v10ReverseLayers');
+    if(list)list.replaceChildren(...currentReverse.layers.map((layer,index)=>{
+      const item=el('div',null,'v10-layer-item reverse-live'),name=el('strong'),notes=el('span');
+      const paint=(l,update=true)=>{
+        name.textContent=l.name+' · '+l.blendMode+' ('+l.opacity+' %)';
+        notes.textContent=l.role+' · x '+l.position.x+' / y '+l.position.y+' · '+l.dimensions.w+' × '+l.dimensions.h+' px'+(l.mask?' · Masque : '+l.mask:'');
+        if(update&&currentReverse?.layers[index])draw({...currentReverse,layers:currentReverse.layers.map((value,i)=>i===index?l:value)});
+      };
+      let saved=layer;
+      const fields=[['name','Nom du calque'],['role','Rôle'],['x','X (px)'],['y','Y (px)'],['w','Largeur (px)'],['h','Hauteur (px)'],['opacity','Opacité (%)'],['mask','Masque']].map(([key,label])=>({key,label,max:key==='mask'?300:120,required:['name','x','y','w','h','opacity'].includes(key)}));
+      const edit=mountLiveCardEditor({
+       title:'Éditer le calque en direct',fields,saveLabel:'Valider dans le plan',local:true,closeOnSave:true,
+       read:k=>saved.position[k]??saved.dimensions[k]??saved[k],
+       draft:fields=>{
+        const nums=['x','y','w','h','opacity'];
+        if(!fields.name.trim()||nums.some(k=>!/^\d+$/.test(fields[k].trim())))return null;
+        const {x,y,w,h,opacity}=Object.fromEntries(nums.map(k=>[k,Number(fields[k])]));
+        if(w<1||h<1||x+w>currentReverse.document.width||y+h>currentReverse.document.height||opacity>100)return null;
+        return {...saved,name:fields.name.trim(),role:fields.role.trim(),mask:fields.mask.trim()||null,position:{x,y},dimensions:{w,h},opacity};
+       },
+       onPreview:paint,onRestore:()=>paint(saved),onSave:async l=>{saved=l;currentReverse.layers[index]=l;paint(saved);}
+      });
+      paint(layer,false);item.append(name,notes,edit);return item;
+    }));
+    for(const b of [expBtn,expSvgBtn,expJsonBtn])if(b)b.disabled=!currentReverse.layers.length;
   };
 
-  genBtn.onclick = render;
+  genBtn.onclick=()=>render(false);
+  document.addEventListener('5design:reverse-report',event=>{sourceReportForReverse=event.detail;render(true);});
   if (expBtn) expBtn.onclick = () => currentReverse && downloadBlob(exportReverseDesignMarkdown(currentReverse), '5design-reverse-design.md', 'text/markdown;charset=utf-8');
   if (expSvgBtn) expSvgBtn.onclick = () => currentReverse && downloadBlob(generateSchematicSvg(currentReverse), '5design-reverse-schematic.svg', 'image/svg+xml;charset=utf-8');
   if (expJsonBtn) expJsonBtn.onclick = () => currentReverse && downloadBlob(JSON.stringify(currentReverse, null, 2), '5design-reverse-design.json', 'application/json');
@@ -138,6 +165,12 @@ function initVisualDna() {
   const mixBtn = $('v10DnaMix');
   if (!extractBtn) return;
 
+  const sourceNote=el('p','Extraction depuis le brief du Studio. Pour utiliser une analyse, choisis « Préparer l’ADN depuis ce rapport » dans le Labo.','muted');
+  sourceNote.setAttribute('role','status');extractBtn.parentElement.after(sourceNote);
+  document.addEventListener('5design:dna-report',event=>{
+    sourceReportForDna=event.detail;
+    sourceNote.textContent='Source sélectionnée : '+sourceReportForDna.title+'. Clique sur Extraire pour créer une fiche liée à ce rapport.';
+  });
   const renderDnaList = () => {
     const root = $('v10DnaList');
     if (!root) return;
@@ -148,31 +181,46 @@ function initVisualDna() {
     root.replaceChildren(...savedDnas.map((d) => {
       const card = el('div', null, 'v10-card');
       const acts = el('div', null, 'actions');
-      const editBtn = el('button', 'Modifier', 'secondary');
-      editBtn.type = 'button';
-      editBtn.onclick = async () => {
-        const nextStyle = prompt('Identité de style :', d.styleIdentity || '');
-        if (!nextStyle?.trim()) return;
-        const updated = { ...d, styleIdentity: nextStyle.trim() };
-        savedDnas = savedDnas.map((x) => (x.id === d.id ? updated : x));
-        renderDnaList();
-        try { await v10Api('visual_dna', 'PUT', d.id, updated); } catch { /* safe */ }
+      let saved=d;
+      const title=el('h3'), summary=el('p'), palette=el('div',null,'dna-swatches'), composition=el('p',null,'muted'), details=el('p',null,'muted');
+      const paint=value=>{
+        title.textContent=[value.styleIdentity,value.emotion].filter(Boolean).join(' · ');
+        const colors=value.colorSignature?.palette??[];
+        summary.textContent='Catégorie : '+value.category+' · Palette : '+(colors.join(', ')||'non renseignée');
+        palette.replaceChildren(...colors.filter(x=>/^#[a-f0-9]{6}$/i.test(x)).map(hex=>{const chip=el('span');chip.style.backgroundColor=hex;chip.title=hex;return chip;}));
+        composition.textContent=value.composition;
+        details.textContent=[value.typography,value.lighting,value.photography,value.materials,(value.effects??[]).join(', ')].filter(Boolean).join(' · ');
       };
+      const fields=[
+        ['styleIdentity','Identité visuelle',true],['category','Catégorie',true],['emotion','Émotion'],
+        ['palette','Palette HEX'],['composition','Composition',false,true],['hierarchy','Hiérarchie',false,true],
+        ['typography','Typographie'],['photography','Photographie'],['lighting','Lumière'],
+        ['materials','Matières'],['effects','Effets (séparés par des virgules)'],['photoshopTechniques','Techniques Photoshop',false,true]
+      ].map(([key,label,required,multiline])=>({key,label,required,multiline,max:multiline?2000:400}));
+      const edit=mountLiveCardEditor({
+        title:'Modifier l’ADN en direct',fields,
+        read:key=>key==='palette'?(saved.colorSignature?.palette??[]).join(', '):key==='effects'?(saved.effects??[]).join(', '):saved[key],
+        draft:values=>{
+          const {palette:colors,effects,...rest}=Object.fromEntries(Object.entries(values).map(([k,v])=>[k,v.trim()]));
+          const entries=colors.split(/[\s,;]+/).filter(Boolean);
+          if(!rest.styleIdentity||!rest.category||entries.length>12||entries.some(c=>!/^#[a-f0-9]{6}$/i.test(c)))return null;
+          return {...saved,...rest,effects:effects.split(/[,;]+/).map(x=>x.trim()).filter(Boolean),
+            colorSignature:{...saved.colorSignature,palette:[...new Set(entries.map(c=>c.toUpperCase()))]}};
+        },
+        onPreview:paint,onRestore:()=>paint(saved),
+        onSave:async(updated)=>{await v10Api('visual_dna','PUT',saved.id,updated);saved=updated;savedDnas=savedDnas.map(x=>x.id===saved.id?saved:x);paint(saved);}
+      });
       const delBtn = el('button', 'Supprimer', 'secondary');
       delBtn.type = 'button';
       delBtn.onclick = async () => {
-        savedDnas = savedDnas.filter((x) => x.id !== d.id);
-        renderDnaList();
-        try { await v10Api('visual_dna', 'DELETE', d.id); } catch { /* safe */ }
+        if(!confirm('Supprimer cette fiche ADN ?'))return;
+        delBtn.disabled=true;
+        try{await v10Api('visual_dna','DELETE',saved.id);savedDnas=savedDnas.filter(x=>x.id!==saved.id);renderDnaList();}
+        catch(error){delBtn.disabled=false;const message=el('p',error.message,'warning');message.setAttribute('role','status');acts.after(message);}
       };
-      acts.append(editBtn, delBtn);
-      card.append(
-        el('span', d.validationStatus, 'v10-badge'),
-        el('h3', `${d.styleIdentity} · ${d.emotion}`),
-        el('p', `Catégorie : ${d.category} | Palette : ${(d.colorSignature?.palette || []).join(', ') || 'Auto'}`),
-        el('p', d.composition, 'muted'),
-        acts,
-      );
+      acts.append(delBtn);
+      paint(saved);
+      card.append(el('span', saved.validationStatus, 'v10-badge'),title,summary,palette,composition,details,edit,acts);
       return card;
     }));
   };
@@ -182,18 +230,34 @@ function initVisualDna() {
   }).catch(() => {});
 
   extractBtn.onclick = async () => {
-    const dna = extractVisualDna({
-      id: $('reference')?.value || 'brief_' + Date.now(),
-      style: $('style')?.value || 'editorial',
-      cmd: $('command')?.value || 'custom',
-      emotion: $('emotion')?.value || 'prestige',
-      palette: lastLocalMetrics?.dominantPalette?.map((p) => p.hex) || ['#161A21', '#FF7900', '#FFFFFF'],
-      comp: $('scenePreview')?.textContent || 'Composition structurée',
-      localMetrics: lastLocalMetrics,
-    }, lastLocalMetrics ? 'report' : 'template');
-    savedDnas.unshift(dna);
-    renderDnaList();
-    try { await v10Api('visual_dna', 'PUT', dna.id, dna); } catch { /* offline/test safe */ }
+    const explicit=sourceReportForDna;
+    const global=explicit?reportGlobal(explicit):null;
+    const sections=explicit?{composition:global.geometry,typography:global.typography,photography:global.photography,lighting:global.lighting,materials:global.materials}:null;
+    const dna=explicit?extractVisualDna({
+      id:explicit.id,style:explicit.title||'Analyse visuelle',cmd:'Analyse de référence',
+      emotion:global.emotion||'Non déterminée',comp:global.geometry||'Non déterminée',
+      globalSections:sections,effects:global.effects||'',
+      localMetrics:{dominantPalette:explicit.measured?.paletteSample??[]},
+      provenance:'Rapport du Labo '+explicit.id,
+    },'report'):extractVisualDna({
+      id:($('reference')?.value||'brief')+'_'+crypto.randomUUID().slice(0,8),
+      style:$('style')?.value||'editorial',cmd:$('command')?.value||'custom',emotion:$('emotion')?.value||'auto',
+      palette:($('palette')?.value||'').split(/[\s,;]+/).filter(x=>/^#[a-f0-9]{6}$/i.test(x)),
+      comp:$('scenePreview')?.textContent||'Composition du Studio',
+    },'brief');
+    if(explicit){
+      dna.id='dna_'+crypto.randomUUID();
+      for(const key of ['typography','photography','lighting','materials','hierarchy'])if(!sections[key])dna[key]='Non déterminé dans le rapport';
+    }
+    extractBtn.disabled=true;
+    try{
+      await v10Api('visual_dna','PUT',dna.id,dna);
+      savedDnas=[dna,...savedDnas.filter(x=>x.id!==dna.id)];renderDnaList();
+      if(sourceReportForDna===explicit)sourceReportForDna=null;
+      sourceNote.textContent=explicit?'ADN créé depuis '+explicit.title+'. La prochaine extraction repart du Studio.':'ADN créé depuis le brief du Studio.';
+    }catch(error){sourceNote.textContent='Enregistrement impossible : '+error.message;}
+    finally{extractBtn.disabled=false;}
+
   };
 
   if (mixBtn) {

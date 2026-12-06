@@ -184,7 +184,7 @@ export function generateSchematicSvg(reverseDesign) {
   const rects = reverseDesign.layers.map((layer, idx) => {
     const color = colors[idx % colors.length];
     return `<g data-layer="${layer.order}">
-  <rect x="${layer.position.x}" y="${layer.position.y}" width="${layer.dimensions.w}" height="${layer.dimensions.h}" fill="none" stroke="${color}" stroke-width="4" stroke-dasharray="${idx % 2 === 0 ? 'none' : '10 6'}" opacity="0.85"/>
+  <rect x="${layer.position.x}" y="${layer.position.y}" width="${layer.dimensions.w}" height="${layer.dimensions.h}" fill="none" stroke="${color}" stroke-width="4" stroke-dasharray="${idx % 2 === 0 ? 'none' : '10 6'}" opacity="${Math.max(0,Math.min(1,layer.opacity/100))}"/>
   <text x="${layer.position.x + 14}" y="${layer.position.y + 32}" fill="${color}" font-family="sans-serif" font-size="24" font-weight="bold">${layer.name.replace(/[<>&]/g, '')}</text>
 </g>`;
   }).join('\n');

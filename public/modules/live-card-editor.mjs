@@ -1,6 +1,6 @@
 // Shared local-edit form: immediate preview, explicit server save.
 const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
-export function mountLiveCardEditor({title='Édition en direct',fields,read,draft,onPreview,onRestore,onSave}){
+export function mountLiveCardEditor({title='Édition en direct',fields,read,draft,onPreview,onRestore,onSave,saveLabel='Enregistrer les modifications',local=false,closeOnSave=false}){
  const panel=node('details',undefined,'live-card-editor');
  panel.append(node('summary',title));
  const form=node('form',undefined,'live-card-fields'),inputs={};
@@ -14,9 +14,10 @@ export function mountLiveCardEditor({title='Édition en direct',fields,read,draf
   control.value=String(read(key)??'');inputs[key]=control;
   const label=node('label',item.label+' ');label.append(control);form.append(label);
  }
- const status=node('p','Brouillon local. Rien n’est enregistré tant que tu n’as pas validé.','muted');
+ const idle=local?'Brouillon du plan. Exporte-le pour conserver tes réglages.':'Brouillon local. Rien n’est enregistré tant que tu n’as pas validé.';
+ const status=node('p',idle,'muted');
  status.setAttribute('role','status');
- const save=node('button','Enregistrer les modifications','primary');save.type='submit';
+ const save=node('button',saveLabel,'primary');save.type='submit';
  const cancel=node('button','Annuler les modifications','secondary');cancel.type='button';
  const actions=node('div',undefined,'actions');actions.append(save,cancel);
  form.append(status,actions);panel.append(form);
@@ -25,13 +26,13 @@ export function mountLiveCardEditor({title='Édition en direct',fields,read,draf
  function preview(){const converted=draft(values());if(converted){onPreview(converted);status.textContent='Aperçu actualisé. Modifications non enregistrées.';}else status.textContent='Vérifie les champs avant d’enregistrer.';}
  form.addEventListener('input',preview);
  panel.addEventListener('toggle',()=>{if(!panel.open&&!busy)restore();});
- function restore(){for(const [key,input] of Object.entries(inputs))input.value=String(read(key)??'');status.textContent='Brouillon local. Rien n’est enregistré tant que tu n’as pas validé.';onRestore();}
+ function restore(){for(const [key,input] of Object.entries(inputs))input.value=String(read(key)??'');status.textContent=idle;onRestore();}
  cancel.onclick=()=>{restore();panel.open=false;};
  form.onsubmit=async event=>{
   event.preventDefault();if(busy)return;
   const converted=draft(values());if(!converted){status.textContent='Vérifie les champs avant d’enregistrer.';return;}
   busy=true;save.disabled=true;cancel.disabled=true;Object.values(inputs).forEach(input=>input.disabled=true);status.textContent='Enregistrement…';
-  try{await onSave(converted);status.textContent='Modifications enregistrées.';}
+  try{await onSave(converted);status.textContent=local?'Réglages intégrés au plan.':'Modifications enregistrées.';if(closeOnSave)panel.open=false;}
   catch(error){status.textContent=error.message||'Enregistrement impossible. Le brouillon est conservé.';}
   finally{busy=false;save.disabled=false;cancel.disabled=false;Object.values(inputs).forEach(input=>input.disabled=false);}
  };
