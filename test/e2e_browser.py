@@ -46,6 +46,14 @@ try:
         page.wait_for_selector("#grid .ref-card", timeout=5000)
         card_count = page.locator("#grid .ref-card").count()
         assert card_count == 41, f"Expected 41 references, got {card_count}"
+        page.locator("#grid .ref-card").first.get_by_role("button", name="Fiche", exact=True).click()
+        page.get_by_text("Modifier la référence en direct", exact=True).click()
+        page.locator("#detail").get_by_label("Nom", exact=True).fill("Aperçu référence locale")
+        assert "Aperçu référence locale" in page.locator("#dialogTitle").inner_text()
+        page.locator("#detail").get_by_role("button", name="Annuler les modifications").click()
+        assert "Aperçu référence locale" not in page.locator("#dialogTitle").inner_text()
+        page.locator("#detail").press("Escape")
+        page.locator("#detail").wait_for(state="hidden",timeout=5000)
 
         # 2. Verify all V10 navigation pages open without errors
         for pg in ["overview", "reverse", "dna", "knowledge", "quality-page", "brands", "campaigns", "projects", "settings", "guide", "studio"]:
@@ -71,7 +79,7 @@ try:
         page.fill("#v10KbTitle", "Règle E2E")
         page.fill("#v10KbDef", "Définition E2E vérifiée")
         page.click("#v10KbAdd")
-        assert "Règle E2E" in page.locator("#v10KbList").inner_text()
+        page.locator("#v10KbList").get_by_text("Règle E2E", exact=False).wait_for(timeout=6000)
         page.fill("#v10KbSearch", "détourage")
         assert page.locator("#v10KbList .v10-card").count() >= 1
 
@@ -85,12 +93,26 @@ try:
         page.fill("#v10BrandPalette", "#111111, #FFFFFF")
         page.click("#v10BrandAdd")
         assert "Marque E2E" in page.locator("#v10BrandList").inner_text()
+        brand = page.locator("#v10BrandList .v10-card").filter(has_text="Marque E2E")
+        brand.get_by_text("Modifier la marque en direct", exact=True).click()
+        brand.get_by_label("Nom de la marque").fill("Marque en direct")
+        assert page.locator("#v10BrandList").get_by_role("heading", name="Marque en direct", exact=True).is_visible()
+        editor = page.locator("#v10BrandList .v10-card").filter(has_text="Marque en direct")
+        editor.get_by_role("button", name="Enregistrer les modifications", exact=True).click()
+        page.locator("#v10BrandList details[open]").wait_for(state="hidden",timeout=5000)
+        page.locator("#v10BrandList").get_by_role("heading", name="Marque en direct", exact=True).wait_for(timeout=5000)
 
         page.click('button[data-page="campaigns"]')
         page.fill("#v10CampaignTitle", "E2E Campagne")
         page.check("#v10Campaign5Dev")
         page.click("#v10CampaignGenerate")
         assert "#fyp" in page.locator("#v10CampaignOutput").inner_text()
+        card = page.locator("#v10CampaignList .v10-card").first
+        card.get_by_text("Modifier la campagne en direct", exact=True).click()
+        card.get_by_label("Format de campagne", exact=True).select_option("1:1")
+        assert "1080×1080" in card.inner_text()
+        card.get_by_role("button", name="Annuler les modifications", exact=True).click()
+        assert "1080×1080" not in card.inner_text()
         assert "E2E Campagne" in page.locator("#v10CampaignList").inner_text()
 
         # 7. Verify Temporary Image Lab: upload PNG -> adaptive fast analysis -> report saved -> temp image released -> reload -> report still present!
@@ -149,6 +171,33 @@ try:
         assert page.locator("#output").inner_text().count("--format ") == 1
         assert "Bon week-end" in page.locator("#output").inner_text()
         assert page.locator("#designIRInspector svg").count() == 1
+        page.get_by_role("button", name="Éditer la maquette en direct").click()
+        target = page.locator('#designIRInspector g[aria-label="Sélectionner subject"]')
+        target.focus()
+        before = page.locator("#output").inner_text()
+        target.press("Shift+ArrowRight")
+        shifted = page.locator("#output").inner_text()
+        assert shifted != before and "Bon week-end" in shifted
+        page.get_by_role("button", name="Annuler", exact=True).click()
+        assert page.locator("#output").inner_text() == before
+        page.get_by_role("button", name="Rétablir", exact=True).click()
+        assert page.locator("#output").inner_text() == shifted
+        target.scroll_into_view_if_needed()
+        bounds = target.bounding_box()
+        assert bounds is not None
+        sx, sy = bounds["x"] + bounds["width"]*.45, bounds["y"] + bounds["height"]*.24
+        page.mouse.move(sx,sy)
+        page.mouse.down()
+        page.mouse.move(sx+10,sy+1,steps=5)
+        page.mouse.up()
+        assert page.locator("#output").inner_text() != shifted, page.locator("#designIRInspector").inner_text()
+        page.get_by_role("button", name="Annuler", exact=True).click()
+        assert page.locator("#output").inner_text() == shifted
+        page.get_by_label("Occasion / titre", exact=True).fill("Bon dimanche")
+        after = page.locator("#output").inner_text()
+        assert "Bon dimanche" in after
+        assert next(l for l in shifted.splitlines() if l.startswith("subject :")) == next(l for l in after.splitlines() if l.startswith("subject :"))
+        page.get_by_label("Occasion / titre", exact=True).fill("Bon week-end")
         command_before_save = page.locator("#output").inner_text()
         page.click("#save")
         page.get_by_text("Projet enregistré.", exact=True).wait_for(timeout=5000)
@@ -268,6 +317,7 @@ try:
             if i == 0:
                 page.get_by_text("Relire et corriger le brief", exact=True).click()
                 page.get_by_label("Texte du brief", exact=True).fill("Manette réellement visible sur le flyer.")
+                assert "Manette réellement visible sur le flyer." in page.locator("#originalBriefText").inner_text()
                 page.get_by_role("button", name="Appliquer cette correction", exact=True).click()
                 assert "Manette réellement visible sur le flyer." in page.locator("#originalBriefText").inner_text()
                 with page.expect_download() as reviewed_export:
