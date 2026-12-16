@@ -420,13 +420,16 @@ try:
             assert file.name in brief
             page.get_by_role("button", name="Fermer et libérer l’image").click()
 
-        # 10. Verify Mobile Viewport (390x844) layout, no horizontal overflow, navigation works
-        page.set_viewport_size({"width": 390, "height": 844})
-        page.click('button[data-page="studio"]')
-        overflow = page.evaluate("document.documentElement.scrollWidth > window.innerWidth + 2")
-        assert not overflow, "Mobile layout should not overflow horizontally"
-        page.click('button[data-page="library"]')
-        assert not page.locator("section#library").is_hidden(), "Mobile library navigation failed"
+        # 10. Studio and private library must stay within narrow viewports.
+        for width in (390, 360):
+            page.set_viewport_size({"width": width, "height": 844})
+            for mobile_page in ("studio", "library"):
+                page.click(f'button[data-page="{mobile_page}"]')
+                assert not page.locator(f"section#{mobile_page}").is_hidden()
+                dimensions = page.evaluate("({ actual: document.documentElement.scrollWidth, viewport: window.innerWidth })")
+                assert dimensions["actual"] <= dimensions["viewport"] + 2, f"{mobile_page} overflow at {width}px: {dimensions}"
+            assert page.locator('#library a[href="/pinterest"]').is_visible()
+            assert page.locator('.header-actions a[href="/pinterest"]').count() == 0
 
         assert not errors, f"Browser errors detected: {errors}"
         print("E2E_BROWSER_PASS: All 10 desktop + mobile end-to-end browser scenarios passed with 0 errors!")
