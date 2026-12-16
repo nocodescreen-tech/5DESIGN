@@ -1,3 +1,4 @@
+import {pinterestRead} from './pinterest.mjs';
 import {verifySmallText} from './small-text-verification.mjs';
 import {compareReferenceRender} from './reference-render-compare.mjs';
 import {inspectRenderEvidence} from '../validation/render-review.mjs';
@@ -39,6 +40,21 @@ export default { async fetch(req,env){
  }
  const user=await currentUser(req);
  if(!user){logSecurityEvent('UNAUTHORIZED_ACCESS',req,{status:401});return json({error:'Session expirée'},401);}
+ if(p==='/pinterest'||p==='/api/pinterest/references'){
+  if(p==='/pinterest'){
+   if(process.env.PINTEREST_OWNER_USER_ID!==user.id)return json({error:'Cette intégration est réservée au propriétaire de 5Design.'},403);
+   if(!['GET','HEAD'].includes(req.method))return json({error:'Méthode non autorisée'},405);
+   const page=assets['/pinterest.html'];
+   const csp=headers['Content-Security-Policy'].replace("img-src 'self' data: blob:", "img-src 'self' https://i.pinimg.com");
+   return page?new Response(req.method==='HEAD'?null:page[1],{headers:{...headers,'Content-Security-Policy':csp,'Content-Type':page[0]}}):json({error:'Fichier absent'},404);
+  }
+  const result=await pinterestRead({user,url:u,method:req.method,site:req.headers.get('sec-fetch-site'),allowedRate:async()=>{
+   if(!checkIpRateLimit(client.ip,'pinterest',20,60000).allowed)return false;
+   const lim=await checkDistributedRateLimit(dbClient(token(req)),user.id,p,15);
+   return lim.allowed;
+  }});
+  return json(result.body,result.status);
+ }
  if(p.startsWith('/api/ai/')){
   if(req.method!=='POST')return json({error:'Méthode non autorisée'},405);
   if(req.headers.get('sec-fetch-site')==='cross-site'||req.headers.get('origin')!==u.origin){logSecurityEvent('CSRF_BLOCK',req,{userId:user.id,status:403});return json({error:'Origine interdite'},403);}

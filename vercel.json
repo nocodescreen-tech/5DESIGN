@@ -5,6 +5,14 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/pinterest",
+      "destination": "/api/studio?__studio_path=pinterest"
+    },
+    {
+      "source": "/api/pinterest/references",
+      "destination": "/api/studio?__studio_path=api/pinterest/references"
+    },
+    {
       "source": "/privacy",
       "destination": "/privacy.html"
     },
