@@ -158,8 +158,21 @@ try:
         }""")
         page.wait_for_selector("#labPreview:not([hidden])", timeout=5000)
         page.select_option("#labMode", "fast")
+        lab_attempts = []
+        def temporarily_limit_lab(route):
+            lab_attempts.append(route.request.post_data_json["zone"])
+            if len(lab_attempts) == 1:
+                route.fulfill(status=429, headers={"Retry-After": "1"}, json={
+                    "error": "Limite temporaire de requêtes IA", "code": "APP_AI_RATE_LIMIT", "retryAfterSeconds": 1,
+                })
+            else:
+                route.continue_()
+        page.route("**/api/ai/lab", temporarily_limit_lab)
         page.click("#labAnalyze")
+        page.get_by_text("Pause IA · reprise", exact=False).wait_for(timeout=5000)
         page.wait_for_selector("#labSavedReports .v10-layer-item", timeout=10000)
+        assert lab_attempts == ["global", "global"], lab_attempts
+        page.unroute("**/api/ai/lab", temporarily_limit_lab)
         # Verify temporary image was auto-released after report save while report remains visible!
         page.wait_for_selector("#labPreview", state="hidden", timeout=5000)
         assert page.locator("#labResults details").count() >= 1, "Report should remain visible after image release"

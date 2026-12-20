@@ -1,3 +1,4 @@
+import {requestLabWithCooldown} from './modules/lab-cooldown.mjs';
 import {mountRasterOverlayEditor} from './modules/raster-overlay-editor.mjs';
 import {mountLiveCardEditor} from './modules/live-card-editor.mjs';
 import {rebaseLiveText} from './modules/design-live-geometry.mjs';
@@ -418,12 +419,17 @@ async function runLabAnalysis(resumeOnly=false){
   const regions=new Map(report.regions.map(r=>[r.zone,r]));
   const errors=new Map(report.errors.map(e=>[e.zone,e]));
   const todo=planned.filter(p=>!regions.has(p.id)||regions.get(p.id).missingSections?.length);
+  const retryBudget={remaining:2};
   for(const region of todo){
    if(epoch!==labEpoch)return;
    const previous=regions.get(region.id);
    $('labStatus').textContent=(previous?'Réparation des rubriques · ':'Analyse · ')+region.label;
    try{
-    const crop=zoneImage(im,region),d=await aiRequest('lab',{image:crop.image,zone:region.id,...(previous?.missingSections?.length?{sections:previous.missingSections}:{})});
+    const crop=zoneImage(im,region),payload={image:crop.image,zone:region.id,...(previous?.missingSections?.length?{sections:previous.missingSections}:{})};
+    const d=await requestLabWithCooldown(()=>aiRequest('lab',payload),{
+     budget:retryBudget,active:()=>epoch===labEpoch,
+     onWait:seconds=>{$('labStatus').textContent='Pause IA · reprise de « '+region.label+' » dans '+seconds+' s. Garde cette page ouverte.';}
+    });
     if(epoch!==labEpoch)return;
     regions.set(region.id,mergeLabRegion(previous,d,crop.bounds));
     errors.delete(region.id);
@@ -434,7 +440,7 @@ async function runLabAnalysis(resumeOnly=false){
    }catch(e){
     if(epoch!==labEpoch)return;
     errors.set(region.id,{zone:region.id,error:e.message});
-    if(/429|limite.*requêtes/i.test(e.message))break;
+    if(e.status===429||/429|limite.*requêtes/i.test(e.message))break;
    }
   }
   if(epoch!==labEpoch)return;
@@ -484,7 +490,7 @@ function applyLabDesignIR(sourceReport=labReport){
 async function shrinkWebpForVault(dataUrl){if(dataUrl.length<=79000)return dataUrl;const res=await fetch(dataUrl),blob=await res.blob(),im=await createImageBitmap(blob),c=el('canvas'),scale=Math.min(1,440/Math.max(im.width,im.height));c.width=Math.max(1,Math.round(im.width*scale));c.height=Math.max(1,Math.round(im.height*scale));c.getContext('2d').drawImage(im,0,0,c.width,c.height);im.close();for(let q=.65;q>=.25;q-=.1){const out=c.toDataURL('image/webp',q);if(out.length<=79000)return out}throw Error('Image trop lourde pour la persistance')}
 $('importVisualPack').onchange=async e=>{try{const file=e.target.files[0];if(!file)return;if(file.size>30*1024*1024)throw Error('Pack trop volumineux');const pack=JSON.parse(await file.text());if(!Array.isArray(pack.references)||pack.references.length>100)throw Error('Pack invalide');let savedCount=0;for(const r of pack.references){const baseRef=catalog.references.find(x=>x.id===r.id);if(!baseRef||typeof r.image!=='string'||r.image.length>1500000||!/^data:image\/(?:webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(r.image))throw Error('Référence invalide : '+r.id);$('packStatus').textContent='Import sécurisé '+(savedCount+1)+'/'+pack.references.length+'…';const res=await apiFetch('/api/v10/templates/import',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...baseRef,image:r.image})});if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(err.error||'Échec import '+r.id)}savedCount++}await refresh();$('packStatus').textContent=savedCount+' images stockées dans Supabase Storage privé';renderLibrary();notify(savedCount+' références importées durablement')}catch(e){notify(e.message)}finally{e.target.value=''}};
 $('clearVisualPack').onclick=()=>{localRefImages.clear();$('packStatus').textContent='Pack local non chargé';renderLibrary()};
-async function aiRequest(action,body={}){const r=await apiFetch('/api/ai/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.error||'Erreur NVIDIA');return d}
+async function aiRequest(action,body={}){const r=await apiFetch('/api/ai/'+action,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Object.assign(Error(d.error||'Erreur NVIDIA'),{status:r.status,code:d.code,retryAfterSeconds:Number(r.headers.get('Retry-After')||d.retryAfterSeconds)});return d}
 $('aiModels').onclick=async()=>{const b=$('aiModels');b.disabled=true;$('aiStatus').textContent='Inventaire NVIDIA…';try{const d=await aiRequest('models');$('aiStatus').textContent=d.models.length+' modèles listés (disponibilité à tester)';$('aiResults').textContent=d.models.join('\n');$('aiResults').hidden=false}catch(e){$('aiStatus').textContent=e.message}finally{b.disabled=false}};
 $('aiTest').onclick=async()=>{const b=$('aiTest');b.disabled=true;$('aiStatus').textContent='Test de modèles en cours…';try{const d=await aiRequest('benchmark');$('aiStatus').textContent=d.primary?'Principal : '+d.primary+' · secours : '+(d.fallback||'aucun'):'Aucun modèle validé';$('aiResults').textContent=d.results.map(x=>x.model+' | '+x.status+' | '+x.ms+' ms').join('\n');$('aiResults').hidden=false}catch(e){$('aiStatus').textContent=e.message}finally{b.disabled=false}};
 $('aiGenerate').onclick=async()=>{const b=$('aiGenerate'),sequence=aiSequence,original=localCommand;b.disabled=true;$('aiStatus').textContent='Direction artistique NVIDIA…';try{const d=await aiRequest('generate',{brief:preferenceBrief(original),mode:$('aiMode').value});if(sequence!==aiSequence){notify('Le brief a changé : relance la génération IA.');return}if(usesDesignIR()){$('aiResults').textContent=describeBrief(d.brief);$('aiResults').hidden=false;$('aiStatus').textContent='Suggestion IA · DesignIR inchangé';return}const labels={concept:'CONCEPT',composition:'COMPOSITION',typography:'TYPOGRAPHIE',lighting:'LUMIÈRE',effects:'EFFETS',photo:'PHOTO',copy:'TEXTES PROPOSÉS',constraints:'CONTRAINTES'};const guard=original.split('\n').filter(x=>x.startsWith('/')||x.startsWith('--')||/^(DONNÉES|SALUTATION|Titre proposé|Message proposé|Aucun lien|Lien, réservation|Directives :|RECHERCHE|Référence :)/.test(x));const content=original.split('\n');const first=content.findIndex(x=>/^(DONNÉES|SALUTATION)/.test(x)),stop=content.findIndex(x=>x.startsWith('RECHERCHE'));const facts=first>=0?content.slice(first,stop>=0?stop:undefined).filter(Boolean):[];lastCommand=[...guard.filter(x=>x.startsWith('/')||x.startsWith('--')),'','BRIEF ORIGINAL — données prioritaires',...facts,...guard.filter(x=>/^(RECHERCHE|Référence :)/.test(x)),'','DIRECTION ARTISTIQUE NVIDIA — ne modifier aucune donnée fournie',...Object.entries(d.brief).map(([k,v])=>labels[k]+' : '+v),'Contrôle : photo sharp, typographie droite, émotion et effets par plans, aucune information inventée. Ne pas imprimer les instructions.'].join('\n');$('output').textContent=lastCommand;$('outputCount').textContent=lastCommand.length.toLocaleString('fr')+' caractères';$('aiStatus').textContent='IA : '+d.model}catch(e){$('aiStatus').textContent=e.message+' · commande locale conservée'}finally{b.disabled=false}};
