@@ -17,7 +17,14 @@ import { extractClientInfo, checkIpRateLimit, hasSuspiciousPath, logSecurityEven
 const dbClient = createDbClient;
 const V10_DOMAINS = new Set(['collections', 'visual_reports', 'visual_dna', 'knowledge', 'conversations', 'context_summaries', 'brands', 'campaigns', 'quality_reviews', 'research_sessions', 'creative_preferences']);
 const aiLimits=new Map();
-function allowAI(id,path){const now=Date.now();for(const [k,v] of aiLimits)if(v.until<=now)aiLimits.delete(k);const k=id+':'+path,v=aiLimits.get(k)||{n:0,until:now+60000};if(v.n>=(path.endsWith('/lab')?6:path.endsWith('/compress')?3:path.endsWith('/chat')?8:path.endsWith('/generate')?3:(path.endsWith('/source-artwork')||path.endsWith('/verify-small-text')||path.endsWith('/compare-flyer'))?2:1)||aiLimits.size>5000)return false;v.n++;aiLimits.set(k,v);return true}
+function allowAI(id,path,cap){
+ const now=Date.now();
+ for(const [k,v] of aiLimits)if(v.until<=now)aiLimits.delete(k);
+ const k=id+':'+path,v=aiLimits.get(k)||{n:0,until:now+60000};
+ if(v.n>=cap||aiLimits.size>5000)return {allowed:false,seconds:Math.max(1,Math.ceil((v.until-now)/1000))};
+ v.n++;aiLimits.set(k,v);return {allowed:true};
+}
+const aiLimited=(error,seconds)=>json({error,code:'APP_AI_RATE_LIMIT',retryAfterSeconds:seconds},429,{'Retry-After':String(seconds)});
 const ns=new Set(['projects','references','favorites']);
 const headers={'Cache-Control':'no-store','Content-Security-Policy':"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Strict-Transport-Security':'max-age=63072000; includeSubDomains; preload','Permissions-Policy':'camera=(), microphone=(), geolocation=(), payment=(), usb=()','X-Permitted-Cross-Domain-Policies':'none','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin'};
 const json=(data,status=200,extra={})=>new Response(JSON.stringify(data),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8',...extra}});
@@ -63,10 +70,12 @@ export default { async fetch(req,env){
   const allowed=String(process.env.NVIDIA_ALLOWED_EMAILS||'').split(',').map(x=>x.trim().toLowerCase()).filter(Boolean);
   if(allowed.length&&!allowed.includes(String(user.email||'').toLowerCase()))return json({error:'Accès IA non autorisé'},403);
   const perMin=p.endsWith('/lab')?6:p.endsWith('/compress')?3:p.endsWith('/chat')?8:p.endsWith('/generate')?3:2;
-  if(!allowAI(user.id,p)){logSecurityEvent('RATE_LIMIT_AI',req,{userId:user.id,status:429,reason:'memory'});return json({error:'Limite temporaire de requêtes IA'},429);}
+  const memoryCap=['/lab','/compress','/chat','/generate','/source-artwork','/verify-small-text','/compare-flyer'].some(s=>p.endsWith(s))?perMin:1;
+  const memoryLimit=allowAI(user.id,p,memoryCap);
+  if(!memoryLimit.allowed){logSecurityEvent('RATE_LIMIT_AI',req,{userId:user.id,status:429,reason:'memory'});return aiLimited('Limite temporaire de requêtes IA',memoryLimit.seconds);}
   try{
    const distLimit=await checkDistributedRateLimit(dbClient(token(req)),user.id,p,perMin).catch(()=>({allowed:true}));
-   if(!distLimit.allowed)return json({error:'Limite distribuée de requêtes IA atteinte'},429);
+   if(!distLimit.allowed)return aiLimited('Limite distribuée de requêtes IA atteinte',60);
    if(p==='/api/ai/models')return json({models:await models()});
    if(p==='/api/ai/benchmark')return json(await discover());
    if(p==='/api/ai/generate'){if(typeof body?.brief!=='string'||body.brief.trim().length<10||body.brief.length>10000)return json({error:'Brief invalide (10 à 10000 caractères)'},400);return json(await generateAI(body.brief,undefined,body.mode))}
