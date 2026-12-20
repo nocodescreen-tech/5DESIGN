@@ -36,7 +36,16 @@ try:
         page = context.new_page()
         errors = []
         page.on("pageerror", lambda err: errors.append(f"PAGEERROR: {err}"))
-        page.on("console", lambda msg: errors.append(f"CONSOLE_ERROR: {msg.text}") if msg.type == "error" else None)
+        expected_lab_429 = []
+        def collect_console(msg):
+            if msg.type != "error":
+                return
+            if (expected_lab_429 and "/api/ai/lab" in msg.location.get("url", "")
+                and "429" in msg.text and msg.text.startswith("Failed to load resource:")):
+                expected_lab_429.pop()
+                return
+            errors.append(f"CONSOLE_ERROR: {msg.text}")
+        page.on("console", collect_console)
 
         page.goto(url, wait_until="networkidle")
         page.wait_for_selector("#startup", state="hidden", timeout=10000)
@@ -162,6 +171,7 @@ try:
         def temporarily_limit_lab(route):
             lab_attempts.append(route.request.post_data_json["zone"])
             if len(lab_attempts) == 1:
+                expected_lab_429.append(True)
                 route.fulfill(status=429, headers={"Retry-After": "1"}, json={
                     "error": "Limite temporaire de requêtes IA", "code": "APP_AI_RATE_LIMIT", "retryAfterSeconds": 1,
                 })
